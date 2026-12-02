@@ -98,6 +98,8 @@ func _build() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/launcher_bg.png")
 		get_tree().quit()
+	if OS.get_cmdline_user_args().has("--envtest"):
+		add_child(load("res://tools/EnvTest.gd").new())
 	if OS.get_cmdline_user_args().has("--uitest"):
 		add_child(load("res://tools/UITest.gd").new())
 	if OS.get_cmdline_user_args().has("--chartest"):
@@ -134,13 +136,15 @@ func _build_sky() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 0.92
-	env.ssao_enabled = quality >= 1
+	env.ssao_enabled = quality >= 2
 	env.ssao_radius = 1.4
 	env.ssao_intensity = 1.6
 	env.ssil_enabled = quality >= 2
 	env.ssr_enabled = quality >= 3
 	env.sdfgi_enabled = quality >= 3
 	env.fog_enabled = true
+	env.fog_height = 30.0
+	env.fog_height_density = 0.004 if quality < 2 else 0.0
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_density = 0.0006
 	env.fog_depth_begin = 250.0
@@ -150,12 +154,18 @@ func _build_sky() -> void:
 	var sun := sky.sun
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = [80.0, 140.0, 220.0, 320.0][quality]
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sky.moon.shadow_enabled = quality >= 2
+	if quality <= 1:
+		sky.sky.cumulus_steps_zenith = 6
+		sky.sky.cumulus_steps_horizon = 8
 	sun.shadow_blur = 1.2
 	sun.light_angular_distance = 0.6
 	get_viewport().scaling_3d_scale = [0.6, 0.7, 0.8, 1.0][quality]
 	if quality <= 1:
 		RenderingServer.directional_shadow_atlas_set_size(2048, true)
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 3 else Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = [0.58, 0.67, 0.8, 1.0][quality]
 
 func get_time() -> float:
 	return sky.current_time
@@ -263,6 +273,10 @@ func _process(delta: float) -> void:
 	if _animal_t <= 0.0:
 		_animal_t = 5.0
 		_manage_animals()
+	_lod_t -= delta
+	if _lod_t <= 0.0:
+		_lod_t = 0.4
+		_actor_lod()
 
 # ------------------------------------------------------------------ Kişiler
 func _spawn_people() -> void:
@@ -422,13 +436,13 @@ func spawn_firewood(p: Vector3) -> void:
 	add_child(root)
 	root.global_position = p
 	var model: Node3D
-	if AssetDB.has_model("dry_branches_medium_01"):
-		model = AssetDB.prop("dry_branches_medium_01")
-	else:
-		model = Node3D.new()
-		for part in Fallback.group_parts("firewood", 0):
-			var mi := MeshInstance3D.new(); mi.mesh = part[0]; mi.transform = part[1]
-			model.add_child(mi)
+	model = Node3D.new()
+	for part in Fallback.group_parts("firewood", 0):
+		var mi := MeshInstance3D.new(); mi.mesh = part[0]; mi.transform = part[1]
+		mi.material_override = Flora.dead_bark_mat()
+		mi.visibility_range_end = 120.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		model.add_child(mi)
 	root.add_child(model)
 	model.rotation.y = randf() * TAU
 	var it := Interact.make(root, p + Vector3(0, 0.4, 0), "Kuru odun topla", func():
@@ -511,6 +525,7 @@ func _spawn_townsfolk() -> void:
 		var rig := Rig.human(cloths[i % cloths.size()], Color(0.18 + rng.randf() * 0.2, 0.12, 0.08), not female, female)
 		var w := Node3D.new()
 		w.name = "Townsfolk%d" % i
+		w.add_to_group("townsfolk")
 		add_child(w)
 		w.add_child(rig)
 		var lane := rng.randf_range(-6.5, 6.5)
@@ -539,3 +554,21 @@ func _spawn_townsfolk() -> void:
 		h.rotation.y = PI / 2.0
 		var ap: AnimationPlayer = h.get_meta("anim")
 		if ap: ap.speed_scale = 0.0
+
+# ------------------------------------------------------------------ Karakter LOD: uzaktakiler animasyon işlemez
+var _lod_t := 0.0
+func _actor_lod() -> void:
+	if player == null: return
+	var pp := player.global_position
+	var nodes: Array = []
+	nodes.append_array(get_tree().get_nodes_in_group("npc"))
+	nodes.append_array(get_tree().get_nodes_in_group("bandit"))
+	nodes.append_array(get_tree().get_nodes_in_group("animal"))
+	nodes.append_array(get_tree().get_nodes_in_group("townsfolk"))
+	for n in nodes:
+		var rig: Node3D = n.get("rig") if n.get("rig") != null else (n.get_child(0) if n.get_child_count() > 0 else null)
+		if rig == null or not rig.has_meta("anim"): continue
+		var ap: AnimationPlayer = rig.get_meta("anim")
+		var d: float = (n as Node3D).global_position.distance_to(pp)
+		if ap: ap.active = d < 80.0
+		rig.visible = d < 260.0

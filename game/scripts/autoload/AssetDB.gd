@@ -21,23 +21,15 @@ const TEXTURES := {
 	"siding": {"ph": ["raw_plank_wall", "planks_brown_10"], "fb": ["siding_alb.png", "planks_nrm.png", "planks_rgh.png"], "tint": Color(1, 1, 1)},
 	"roof":   {"ph": ["roof_planks", "brown_planks_08"], "fb": ["planks_alb.png", "planks_nrm.png", "planks_rgh.png"], "tint": Color(0.6, 0.55, 0.52)},
 	"floor":  {"ph": ["old_wood_floor", "plank_flooring_03"], "fb": ["planks_alb.png", "planks_nrm.png", "planks_rgh.png"], "tint": Color(0.85, 0.8, 0.75)},
+	"bark":   {"ph": ["pine_bark", "bark_brown_02"], "fb": [], "tint": Color(1, 1, 1)},
 	"canvas": {"ph": [], "fb": ["canvas_alb.png", "flat_nrm.png", "rough_high.png"], "tint": Color(1, 1, 1)},
 }
 
-## Model grupları (tamamı Poly Haven CC0)
-const MODELS := {
-	"pine":        ["pine_tree_01", "fir_tree_01"],
-	"sapling":     ["pine_sapling_medium", "fir_sapling_medium", "pine_sapling_small"],
-	"dead_tree":   ["dead_tree_trunk", "dead_tree_trunk_02", "dead_quiver_trunk"],
-	"desert_tree": ["quiver_tree_01", "quiver_tree_02"],
-	"boulder":     ["boulder_01", "namaqualand_boulder_02", "namaqualand_boulder_03", "namaqualand_boulder_04", "namaqualand_boulder_05", "namaqualand_boulder_06"],
-	"cliff":       ["namaqualand_cliff_01", "namaqualand_cliff_02", "rock_face_01", "rock_face_02"],
-	"stones":      ["namaqualand_rocks_01", "namaqualand_stones_01", "rock_07", "rock_09"],
-	"grass_tuft":  ["grass_medium_01", "grass_medium_02", "grass_bermuda_01"],
-	"succulent":   ["othonna_cerarioides", "cheiridopsis_succulent", "crystalline_iceplant"],
-	"debris":      ["dry_branches_medium_01", "bark_debris_01", "pine_roots"],
-	"firewood":    ["dry_branches_medium_01"],
-}
+## Doğa modelleri artık Flora.gd ile prosedürel üretiliyor (Poly Haven doğa modelleri
+## film kalitesinde: çam 17 milyon poligon — oyun için kullanılamaz).
+const MODELS := {}
+## Bir prop modeli bu üçgen sayısını aşarsa yedek model kullanılır (performans koruması)
+const MAX_PROP_TRIS := 60000
 
 ## Tekil prop'lar (Poly Haven ID -> yedek tür)
 const PROPS := {
@@ -210,9 +202,27 @@ func _template(id: String) -> Node3D:
 			var st := GLTFState.new()
 			if doc.append_from_file(e, st) == OK:
 				n = doc.generate_scene(st) as Node3D
-				if n: _gen_lods(n)
+	if n:
+		var tris := _count_tris(n)
+		if tris > MAX_PROP_TRIS:
+			print("[AssetDB] %s çok ağır (%d üçgen) — yedek model kullanılıyor" % [id, tris])
+			n.free()
+			n = null
 	_scene_cache[id] = n
 	return n
+
+func _count_tris(root: Node) -> int:
+	var t := 0
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).mesh
+		if m == null: continue
+		for si in m.get_surface_count():
+			var il := 0
+			if m is ArrayMesh:
+				il = (m as ArrayMesh).surface_get_array_index_len(si)
+				if il == 0: il = (m as ArrayMesh).surface_get_array_len(si)
+			t += il / 3
+	return t
 
 ## Çalışma anında yüklenen modellere otomatik LOD üret (uzakta daha az üçgen)
 func _gen_lods(root: Node) -> void:

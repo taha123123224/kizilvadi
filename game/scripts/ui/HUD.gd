@@ -76,6 +76,7 @@ var _tips: Array = []
 var _tip_busy := false
 var _target_t := 0.0
 var _target_cache: Variant = null
+var fps_lbl: Label
 
 func _init() -> void:
 	layer = 10
@@ -578,6 +579,10 @@ func _build_hud() -> void:
 	tip_lbl.add_theme_font_size_override("bold_font_size", 20)
 	tip_box.add_child(tip_lbl)
 	tip_box.visible = false
+	# --- FPS göstergesi (F3)
+	fps_lbl = _lbl(self, "", 15, Color(0.7, 1.0, 0.7))
+	_place(fps_lbl, Control.PRESET_TOP_LEFT, 8, 4, 600, 24)
+	fps_lbl.visible = false
 	# --- bildirimler
 	notif_box = VBoxContainer.new()
 	_place(notif_box, Control.PRESET_CENTER_RIGHT, -360, -220, -24, 120)
@@ -596,6 +601,11 @@ func set_prompt(t: String) -> void:
 	prompt_lbl.text = ("[ E ]  " + t.substr(3)) if t.begins_with("E: ") else t
 
 func _process(delta: float) -> void:
+	if fps_lbl.visible:
+		fps_lbl.text = "FPS %d  •  çizim %d  •  üçgen %dk  •  VRAM %d MB" % [Engine.get_frames_per_second(),
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576]
 	if not hud_root.visible or Game.world == null or Game.world.sky == null:
 		return
 	var p := Game.player
@@ -1126,6 +1136,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif menu_sub.visible: menu_sub.visible = false
 		get_viewport().set_input_as_handled()
 		return
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3:
+		fps_lbl.visible = not fps_lbl.visible
 	if not Game.playing:
 		return
 	if e.is_action_pressed("pause"):

@@ -1,9 +1,6 @@
-- Yeni gerçekçi karakterler (MakeHuman) ve gerçek animasyonlar: bekleme, yürüme, koşu, sprint, çömelme
-- Nişan alınca karakter revolveri kaldırıp hedefe uzatıyor
-- Western kıyafetler; kasabada dolaşan insanlar ve bağlı atlar
-- Yeni ana menü, Kontroller ve Jenerik sayfaları
-- Tab (envanter) ve Esc (menü) ekrandan taşma hatası düzeltildi; arayüz her çözünürlüğe uyum sağlıyor
-- Simgeli heybe ve dükkân
-- Oyun girişi (hikâye tanıtımı) ve adım adım öğretici ipuçları
-- Kasma azaltıldı: çimenler arka planda hesaplanıyor, gereksiz işlemler seyreltildi
-- Arazi dokuları 2K kaliteye çıkarıldı; ahşap binalar ve çadırlar için yeni dokular
+- KASMA DÜZELTİLDİ: ağır film kalitesindeki bitki modelleri (ağaç başına 17 milyon poligon) kaldırıldı
+- Yeni oyun için optimize western bitki örtüsü: sarı çam, nehir kenarında kavak, adaçayı çalıları, saguaro kaktüsleri, kuru ağaçlar, kayalar
+- Ağaçlar rüzgârda sallanıyor; uzaktaki ağaçlar için hafif sürüm (LOD)
+- Orta kalitede gölge, sis ve bulutlar hafifletildi; uzaktaki karakterlerin animasyonu durduruluyor
+- Grafik paketi indirmesi küçüldü (ağır doğa modelleri artık indirilmiyor)
+- F3: FPS ve performans göstergesi

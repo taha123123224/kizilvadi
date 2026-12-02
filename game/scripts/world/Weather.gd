@@ -29,6 +29,8 @@ var _cur := [0.32, 0.0035, 1.2, 0.0, 0.0]
 var _timer := 240.0
 var _thunder_t := 10.0
 var quality := 2
+var _apply_t := 0.0
+var _last := {}
 
 func setup(s: Sky3D, q: int) -> void:
 	name = "Weather"
@@ -76,7 +78,7 @@ func setup(s: Sky3D, q: int) -> void:
 	night_fill.rotation_degrees = Vector3(-55, 140, 0)
 	night_fill.shadow_enabled = false
 	add_child(night_fill)
-	env.volumetric_fog_enabled = q >= 1
+	env.volumetric_fog_enabled = q >= 2
 	env.volumetric_fog_albedo = Color(0.86, 0.82, 0.76)
 	env.volumetric_fog_anisotropy = 0.6
 	env.volumetric_fog_length = 260.0
@@ -107,20 +109,24 @@ func _process(delta: float) -> void:
 	var target: Array = PRESET[state]
 	for i in _cur.size():
 		_cur[i] = move_toward(_cur[i], target[i], delta * [0.02, 0.002, 0.4, 0.03, 0.05][i])
-	_apply(delta)
+	flash.light_energy = move_toward(flash.light_energy, 0.0, delta * 9.0)
+	_apply_t -= delta
+	if _apply_t <= 0.0:
+		_apply(0.2)
+		_apply_t = 0.2
 
 func _apply(delta: float) -> void:
 	var night := sky.is_night() if sky.tod else false
-	sky.sky.cumulus_coverage = _cur[0]
-	sky.sky.cirrus_coverage = 0.4 + _cur[0] * 0.6
-	sky.wind_speed = _cur[2]
+	_set_if(sky.sky, "cumulus_coverage", snappedf(_cur[0], 0.01))
+	_set_if(sky.sky, "cirrus_coverage", snappedf(0.4 + _cur[0] * 0.6, 0.01))
+	_set_if(sky, "wind_speed", snappedf(_cur[2], 0.1))
 	var dawn_mist := 0.0
 	var t := sky.current_time
 	if t > 4.5 and t < 8.0:
 		dawn_mist = 0.012 * (1.0 - absf(t - 6.3) / 1.8)
 	env.volumetric_fog_density = _cur[1] + maxf(dawn_mist, 0.0)
 	env.volumetric_fog_albedo = Color(0.86, 0.82, 0.76) if not night else Color(0.25, 0.28, 0.35)
-	sky.sun_energy = lerpf(1.0, 0.35, clampf((_cur[0] - 0.4) * 1.8, 0.0, 1.0))
+	_set_if(sky, "sun_energy", snappedf(lerpf(1.0, 0.35, clampf((_cur[0] - 0.4) * 1.8, 0.0, 1.0)), 0.01))
 	if terrain_mat: terrain_mat.set_shader_parameter("wetness", _cur[3])
 	if grass_mat:
 		grass_mat.set_shader_parameter("wetness", _cur[3])
@@ -136,7 +142,6 @@ func _apply(delta: float) -> void:
 		if _thunder_t <= 0.0:
 			_thunder_t = randf_range(7.0, 22.0)
 			_lightning()
-	flash.light_energy = move_toward(flash.light_energy, 0.0, delta * 9.0)
 	var tt := sky.current_time
 	var nightness := clampf(maxf(smoothstep(19.0, 20.5, tt), 1.0 - smoothstep(4.5, 6.0, tt)), 0.0, 1.0)
 	night_fill.light_energy = nightness * 0.16 * (1.0 - _cur[0] * 0.4)
@@ -152,3 +157,10 @@ func is_raining() -> bool:
 
 func label() -> String:
 	return NAMES[state]
+
+## Değer değişmediyse Sky3D ayarını tekrar yazma (Sky3D setter'ları pahalı)
+func _set_if(obj: Object, prop: String, v: float) -> void:
+	var k := "%d_%s" % [obj.get_instance_id(), prop]
+	if _last.get(k, -9999.0) != v:
+		_last[k] = v
+		obj.set(prop, v)

@@ -1,5 +1,5 @@
 {
- "version": 1,
+ "version": 2,
  "textures": [
   {
    "slot": "grass",
@@ -84,42 +84,16 @@
     "old_wood_floor",
     "plank_flooring_03"
    ]
+  },
+  {
+   "slot": "bark",
+   "ids": [
+    "pine_bark",
+    "bark_brown_02"
+   ]
   }
  ],
  "models": [
-  "pine_tree_01",
-  "fir_tree_01",
-  "pine_sapling_medium",
-  "fir_sapling_medium",
-  "pine_sapling_small",
-  "dead_tree_trunk",
-  "dead_tree_trunk_02",
-  "dead_quiver_trunk",
-  "quiver_tree_01",
-  "quiver_tree_02",
-  "boulder_01",
-  "namaqualand_boulder_02",
-  "namaqualand_boulder_03",
-  "namaqualand_boulder_04",
-  "namaqualand_boulder_05",
-  "namaqualand_boulder_06",
-  "namaqualand_cliff_01",
-  "namaqualand_cliff_02",
-  "rock_face_01",
-  "rock_face_02",
-  "namaqualand_rocks_01",
-  "namaqualand_stones_01",
-  "rock_07",
-  "rock_09",
-  "grass_medium_01",
-  "grass_medium_02",
-  "grass_bermuda_01",
-  "othonna_cerarioides",
-  "cheiridopsis_succulent",
-  "crystalline_iceplant",
-  "dry_branches_medium_01",
-  "bark_debris_01",
-  "pine_roots",
   "stone_fire_pit",
   "wooden_barrels_01",
   "wooden_crate_02",
