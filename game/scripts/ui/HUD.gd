@@ -77,6 +77,11 @@ var _tip_busy := false
 var _target_t := 0.0
 var _target_cache: Variant = null
 var fps_lbl: Label
+var panels: Panels
+var wanted_lbl: Label
+var status_lbl: Label
+var weapon_lbl: Label
+var focus_tint: ColorRect
 
 func _init() -> void:
 	layer = 10
@@ -95,6 +100,10 @@ func _ready() -> void:
 	_build_settings()
 	_build_intro()
 	_build_loading()
+	panels = Panels.new()
+	panels.hud = self
+	add_child(panels)
+	panels.build()
 	Game.notify.connect(_on_notify)
 	Game.stats_changed.connect(_refresh_stats)
 	Game.money_changed.connect(_refresh_stats)
@@ -280,6 +289,8 @@ func _build_main_menu() -> void:
 	_menu_btn("Yeni Oyun", func(): Game.world.start_new_game())
 	var cont := _menu_btn("Devam Et", func(): Game.world.continue_game())
 	cont.disabled = not Game.has_save()
+	var ld := _menu_btn("Kayıt Yükle", func(): panels.slots(false))
+	ld.disabled = not Game.has_save()
 	_menu_btn("Ayarlar", func(): _show_settings())
 	_menu_btn("Kontroller", func(): _menu_page("Kontroller", _controls_text()))
 	_menu_btn("Jenerik", func(): _menu_page("Jenerik", _credits_text()))
@@ -340,10 +351,13 @@ func _menu_page(title: String, body: String) -> void:
 	menu_sub.visible = true
 
 func _controls_text() -> String:
-	var rows := [["W A S D", "Hareket"], ["Shift", "Koş / atla dörtnala"], ["C", "Çömel (avda sessiz yaklaş)"], ["Alt", "Yürü"], ["Boşluk", "Zıpla"],
-		["Sağ tık", "Nişan al"], ["Sol tık", "Ateş et"], ["R", "Tamburu doldur"], ["E", "Etkileşim: konuş, topla, ata bin/in, su iç"],
-		["H", "Atını ıslıkla çağır"], ["Tab / I", "Heybe (envanter)"], ["M", "Harita"], ["1 / 2 / 3 / 4", "Yemek / matara / bandaj-tonik / kahve"],
-		["F5 / F9", "Hızlı kayıt / yükleme"], ["Esc", "Duraklat"]]
+	var rows := [["W A S D", "Hareket"], ["Shift", "Koş / atla dörtnala"], ["C", "Çömel (sessiz yaklaş, bıçakla gizli infaz)"], ["Alt", "Yürü / at adımı"], ["Boşluk", "Zıpla  •  nişandayken: yana atıl"],
+		["Sağ tık", "Nişan al / oltayı hazırla"], ["Sol tık", "Ateş et / olta at, tak, sar"], ["R", "Doldur / tutukluğu gider"], ["F", "Yakın dövüş"],
+		["Q", "Silah çarkı"], ["Fare tekerleği", "Silah değiştir"], ["X", "Silahı kılıfına koy"], ["V", "Odak (yavaş zaman)"],
+		["E", "Etkileşim: konuş, topla, ata bin/in, su iç"], ["H", "Atını ıslıkla çağır"], ["B", "At bakımı (yakındayken)"],
+		["G", "Bandana tak/çıkar"], ["T", "Kanuna teslim ol"], ["Tab / I", "Heybe"], ["J", "Günlük: görevler, karakter, başarımlar"],
+		["K", "Üretim / yemek pişirme"], ["M", "Harita"], ["1 / 2 / 3 / 4", "Yemek / matara / ilaç / kahve-tonik"],
+		["F5 / F9", "Hızlı kayıt / yükleme"], ["F3", "FPS göstergesi"], ["Esc", "Duraklat"]]
 	var s := "[table=2]"
 	for r in rows:
 		s += "[cell][b][color=#f2bd6b]%s[/color][/b]      [/cell][cell]%s[/cell]" % [r[0], r[1]]
@@ -472,14 +486,15 @@ func _build_hud() -> void:
 	var sp := PanelContainer.new()
 	sp.theme = theme_main
 	sp.add_theme_stylebox_override("panel", _sb(Color(0.05, 0.035, 0.025, 0.55), Color(0, 0, 0, 0), 0, 6, 12))
-	_place(sp, Control.PRESET_BOTTOM_LEFT, 24, -200, 370, -24)
+	_place(sp, Control.PRESET_BOTTOM_LEFT, 24, -222, 370, -24)
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(sp)
 	var sb := VBoxContainer.new()
 	sb.add_theme_constant_override("separation", 7)
 	sp.add_child(sb)
 	for spec in [["health", "Sağlık", Color(0.8, 0.2, 0.15)], ["hunger", "Tokluk", Color(0.84, 0.56, 0.2)],
-			["thirst", "Su", Color(0.3, 0.6, 0.82)], ["stamina", "Enerji", Color(0.86, 0.83, 0.56)], ["warmth", "Isı", Color(0.92, 0.46, 0.25)]]:
+			["thirst", "Su", Color(0.3, 0.6, 0.82)], ["stamina", "Enerji", Color(0.86, 0.83, 0.56)], ["warmth", "Isı", Color(0.92, 0.46, 0.25)],
+			["rest", "Dinçlik", Color(0.6, 0.55, 0.8)], ["focus", "Odak", Color(0.95, 0.85, 0.35)]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		sb.add_child(row)
@@ -505,15 +520,17 @@ func _build_hud() -> void:
 	quest_dist = _lbl(qp, "", 16, C_DIM)
 	# --- sağ üst
 	var rt := VBoxContainer.new()
-	_place(rt, Control.PRESET_TOP_RIGHT, -440, 22, -28, 140)
+	_place(rt, Control.PRESET_TOP_RIGHT, -440, 22, -28, 200)
 	rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(rt)
 	clock_lbl = _lbl(rt, "", 19); clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	money_lbl = _lbl(rt, "", 26, Color(0.92, 0.84, 0.46)); money_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	honor_lbl = _lbl(rt, "", 16); honor_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	wanted_lbl = _lbl(rt, "", 22, Color(1.0, 0.35, 0.25), true); wanted_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status_lbl = _lbl(rt, "", 15, Color(0.95, 0.75, 0.5)); status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# --- mühimmat: revolver tamburu
 	var ab := VBoxContainer.new()
-	_place(ab, Control.PRESET_BOTTOM_RIGHT, -320, -100, -28, -24)
+	_place(ab, Control.PRESET_BOTTOM_RIGHT, -420, -120, -28, -24)
 	ab.alignment = BoxContainer.ALIGNMENT_END
 	ab.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(ab)
@@ -530,6 +547,8 @@ func _build_hud() -> void:
 		ammo_box.add_child(dot)
 	ammo_lbl = _lbl(ab, "", 18, C_TEXT)
 	ammo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	weapon_lbl = _lbl(ab, "", 16, C_DIM)
+	weapon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# --- etkileşim metni
 	var pc := CenterContainer.new()
 	_place(pc, Control.PRESET_CENTER_BOTTOM, -420, -175, 420, -120)
@@ -583,6 +602,12 @@ func _build_hud() -> void:
 	fps_lbl = _lbl(self, "", 15, Color(0.7, 1.0, 0.7))
 	_place(fps_lbl, Control.PRESET_TOP_LEFT, 8, 4, 600, 24)
 	fps_lbl.visible = false
+	focus_tint = ColorRect.new()
+	focus_tint.color = Color(0.85, 0.6, 0.25, 0.13)
+	focus_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	focus_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	focus_tint.visible = false
+	hud_root.add_child(focus_tint)
 	# --- bildirimler
 	notif_box = VBoxContainer.new()
 	_place(notif_box, Control.PRESET_CENTER_RIGHT, -360, -220, -24, 120)
@@ -610,16 +635,35 @@ func _process(delta: float) -> void:
 		return
 	var p := Game.player
 	if p == null: return
-	crosshair.visible = p.aiming
+	crosshair.visible = p.aiming and Game.weapon != "olta"
+	focus_tint.visible = p.focusing
 	_target_t -= delta
 	if _target_t <= 0.0:
 		_target_t = 0.25
-		_target_cache = Story.target()
+		_target_cache = Events.tracked_target()
+		if _target_cache == null: _target_cache = Story.target()
 		var t: float = Game.world.sky.current_time
 		clock_lbl.text = "Gün %d  •  %02d:%02d  •  %s" % [Game.day, int(t), int(fmod(t, 1.0) * 60.0), Game.world.weather.label()]
+		var wd: Dictionary = Weapons.DEFS.get(Game.weapon, {})
+		var clip_n: int = p.clip_now()
+		var size := int(wd.get("sarjor", 0))
 		for i in 6:
-			ammo_box.get_child(i).modulate = Color(1, 1, 1, 1) if i < p.cylinder else Color(0.3, 0.3, 0.3, 0.6)
-		ammo_lbl.text = "Yedek: %d mermi" % Game.count("mermi")
+			var dot := ammo_box.get_child(i)
+			dot.visible = size > 0 and i < mini(size, 6)
+			dot.modulate = Color(1, 1, 1, 1) if i < clip_n else Color(0.3, 0.3, 0.3, 0.6)
+		if wd.get("tur", "") == "atesli":
+			ammo_lbl.text = "%d / %d  •  yedek %d" % [clip_n, size, Game.count(wd.mermi)]
+			weapon_lbl.text = "%s  •  durum %%%d" % [wd.ad, int(Game.cond(Game.weapon))]
+		else:
+			ammo_lbl.text = wd.get("ad", "")
+			weapon_lbl.text = ("Yem: %d solucan%s" % [Game.count("solucan"), " + yapay yem" if Game.has_item("yapay_yem") else ""]) if Game.weapon == "olta" else "F: yakın dövüş  •  Q: silah çarkı"
+		wanted_lbl.text = Law.level_text()
+		var st := []
+		if Game.masked: st.append("MASKELİ")
+		if Law.bounty > 0: st.append("Ödül: $%d" % Law.bounty)
+		if Game.overloaded(): st.append("AĞIR YÜK")
+		if Game.rest < 15.0: st.append("BİTKİN")
+		status_lbl.text = "  •  ".join(st)
 		if _target_cache != null:
 			var tg: Vector3 = _target_cache
 			quest_dist.text = "%d m" % int(Vector2(tg.x, tg.z).distance_to(Vector2(p.global_position.x, p.global_position.z)))
@@ -639,6 +683,8 @@ func _refresh_stats() -> void:
 	bars.thirst.value = Game.thirst
 	bars.stamina.value = Game.stamina
 	bars.warmth.value = Game.warmth
+	bars.rest.value = Game.rest
+	bars.focus.value = Game.focus
 	money_lbl.text = "$%d" % Game.money
 	honor_lbl.text = "Onur: %s (%d)" % [Game.honor_title(), Game.honor]
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
@@ -947,8 +993,9 @@ func open_shop(title: String, sells: Array, buys: Dictionary) -> void:
 	v.add_child(g)
 	for id in sells:
 		var info: Dictionary = Game.ITEMS[id]
-		var price: int = info.fiyat * (5 if id == "mermi" else 1)
-		var qty := 6 if id == "mermi" else 1
+		var bulk: bool = id in ["mermi", "tufek_mermisi", "sacma", "ok", "solucan"]
+		var price: int = maxi(1, int(round(info.fiyat * (5 if bulk else 1) * Game.price_mod())))
+		var qty := 6 if bulk else 1
 		var item_id: String = id
 		g.add_child(_item_card(item_id, 0, func(): _buy(item_id, price, qty, ml), "$%d%s" % [price, " (6)" if qty > 1 else ""]))
 	if not buys.is_empty():
@@ -958,7 +1005,7 @@ func open_shop(title: String, sells: Array, buys: Dictionary) -> void:
 		g2.add_theme_constant_override("h_separation", 8)
 		v.add_child(g2)
 		for id in buys:
-			var price2: int = buys[id]
+			var price2: int = maxi(1, int(round(buys[id] / Game.price_mod())))
 			var item_id: String = id
 			g2.add_child(_item_card(item_id, 0, func(): _sell(item_id, price2, ml), "+$%d" % price2))
 	var foot := HBoxContainer.new(); foot.alignment = BoxContainer.ALIGNMENT_END; v.add_child(foot)
@@ -1024,8 +1071,8 @@ func _build_pause() -> void:
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
 	_title_row(v, "Duraklatıldı")
-	var specs := [["Devam", func(): toggle_pause()], ["Kaydet", func(): Game.save_game()],
-		["Son kaydı yükle", func(): _pause_load()], ["Ayarlar", func(): _show_settings()],
+	var specs := [["Devam", func(): toggle_pause()], ["Kaydet", func(): panels.slots(true)],
+		["Yükle", func(): panels.slots(false)], ["Günlük", func(): toggle_pause(); panels.journal()], ["Ayarlar", func(): _show_settings()],
 		["Kontroller", func(): _pause_controls()], ["Ana menüye dön", func(): _to_main_menu()],
 		["Masaüstüne çık", func(): get_tree().quit()]]
 	for spec in specs:
@@ -1067,7 +1114,7 @@ func _build_settings() -> void:
 	var q := OptionButton.new()
 	q.theme = theme_main
 	q.custom_minimum_size = Vector2(340, 40)
-	for n in ["Düşük (en akıcı)", "Orta (önerilen)", "Yüksek", "Ultra"]:
+	for n in ["Düşük (en akıcı)", "Orta (önerilen)", "Yüksek", "Ultra", "Sinematik"]:
 		q.add_item(n)
 	q.selected = int(Game.settings.kalite)
 	q.item_selected.connect(func(i):
@@ -1121,7 +1168,7 @@ func _open_ui() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _close_ui() -> void:
-	Game.ui_open = dialog_panel.visible or inv_layer.visible or shop_layer.visible or map_panel.visible or pause_panel.visible
+	Game.ui_open = dialog_panel.visible or inv_layer.visible or shop_layer.visible or map_panel.visible or pause_panel.visible or panels.any_open()
 	if not Game.ui_open and Game.playing:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -1146,6 +1193,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif inv_layer.visible: toggle_inventory()
 		elif map_panel.visible: toggle_map()
 		elif shop_layer.visible: close_shop()
+		elif panels.close_top(): pass
 		elif dialog_panel.visible:
 			pass
 		else:
@@ -1156,10 +1204,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif e.is_action_pressed("map") and not pause_panel.visible and not dialog_panel.visible and not shop_layer.visible:
 		toggle_map()
+	elif e.is_action_pressed("journal") and not pause_panel.visible and not dialog_panel.visible and not shop_layer.visible:
+		panels.journal()
+	elif e.is_action_pressed("craft") and not pause_panel.visible and not dialog_panel.visible and not shop_layer.visible:
+		panels.crafting()
 	elif e.is_action_pressed("quicksave"):
-		Game.save_game()
+		Game.save_game(0)
 	elif e.is_action_pressed("quickload"):
-		Game.load_game()
+		Game.load_game(0)
 	elif e is InputEventMouseButton and e.pressed and Game.playing and not Game.ui_open:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif dialog_panel.visible and e is InputEventKey and e.pressed:

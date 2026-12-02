@@ -33,21 +33,21 @@ func target() -> Variant:
 	if Game.world == null: return null
 	var sp: Dictionary = Game.world.locations.spots
 	match Game.quest_id:
-		"uyanis": return sp.ezra if Game.quest_step == 0 else null
-		"ates": return [null, sp.camp, sp.ezra][Game.quest_step] if Game.quest_step > 0 else Game.world.nearest_firewood()
+		"uyanis": return Game.world.npc_pos("ezra") if Game.quest_step == 0 else null
+		"ates": return [null, sp.camp, Game.world.npc_pos("ezra")][Game.quest_step] if Game.quest_step > 0 else Game.world.nearest_firewood()
 		"av":
 			match Game.quest_step:
 				0: return Game.world.nearest_animal_pos(Vector3(-60, 0, 140))
 				1: return Game.world.last_kill_pos
 				2: return sp.camp
-				3: return sp.ezra
-		"kasaba": return [sp.town, sp.store_door, sp.sheriff][Game.quest_step]
+				3: return Game.world.npc_pos("ezra")
+		"kasaba": return [sp.town, sp.store_door, Game.world.npc_pos("sheriff")][Game.quest_step]
 		"eski_dostlar":
 			match Game.quest_step:
 				0, 1: return sp.bandit
 				2: return jesse.global_position if jesse and is_instance_valid(jesse) else sp.bandit
 				3: return sp.bandit_chest
-				4: return sp.ezra
+				4: return Game.world.npc_pos("ezra")
 	return null
 
 func _set_quest(qid: String, step: int) -> void:
@@ -142,6 +142,10 @@ func tick(_delta: float) -> void:
 	if Game.quest_id == "kasaba" and Game.quest_step == 0 and p.global_position.distance_to(sp.town) < 75.0:
 		_advance()
 		Game.world.hud.banner("DUST HOLLOW", "Nüfus: 212")
+	elif Game.quest_id == "kasaba" and Game.quest_step == 1 and p.global_position.distance_to(sp.store_door) < 25.0:
+		var st: NPC = Game.world.npc_node("store")
+		if st and not st.is_available():
+			Game.world.hud.tip("Mağaza kapalı (07:00–21:00). Otelde uyuyabilir ($2) ya da sabahı bekleyebilirsin. Doktor da tonik satar (08:00–19:30).", "store_closed")
 	elif Game.quest_id == "eski_dostlar" and Game.quest_step == 0 and p.global_position.distance_to(sp.bandit) < 60.0:
 		_advance()
 		Game.flags["bandits_hostile"] = true
@@ -184,7 +188,12 @@ func talk(id: String) -> void:
 				_ending()
 			else:
 				var lines := ["Kamp senin de evin Wade. Ateşin yanında ısın.", "Silas'a güvenmemeliydik... Hepimiz.", "Gece kurtlar yaklaşır, ateşi söndürme.", "Vadide yağmur başladı mı, nehir kabarır."]
-				hud.dialog("Ezra Bell", lines[randi() % lines.size()], [["Görüşürüz.", func(): pass]])
+				var ln: String = lines[randi() % lines.size()] + _mem("ezra")
+				ln += "\n\n[color=#a89a80]Kamp seviyesi %d/3 • Erzak %d[/color]" % [Game.camp_level, Game.camp_supply]
+				hud.dialog("Ezra Bell", ln, [
+					["Kampa $10 bağışla", func(): Events.donate("para")],
+					["Erzak sandığına yiyecek bırak", func(): Events.donate("et")],
+					["Görüşürüz.", func(): pass]])
 		"lottie":
 			if q == "kasaba" or q == "eski_dostlar" or q == "serbest":
 				if Game.has_item("tonik") and not Game.flags.get("tonik_verildi", false):
@@ -208,11 +217,15 @@ func talk(id: String) -> void:
 						hud.dialog("Şerif Amos Reed", "Hı hı. Çoban... Peki çoban, Kızıl Kanyon'daki haydutları temizlemek ister misin? 25 dolar ödül var. Yapmazsan seni bir daha kasabamda görmeyeyim.", [["Hallederim.", func(): _to_bandits()]])],
 				])
 			else:
-				hud.dialog("Şerif Amos Reed", ["Kasabamda sorun istemem.", "Kanyon yolunda dikkatli ol.", "Onurlu adam, kanunu korkmadan selamlar."][randi() % 3], [["Şerif.", func(): pass]])
+				_sheriff_default()
 		"doctor":
-			hud.open_shop("Doktor Harlow", ["bandaj", "tonik"], {})
+			hud.open_shop("Doktor Harlow", ["bandaj", "tonik", "bitki_iksiri"], {"civanpercemi": 2, "ginseng": 5, "adacayi": 1})
 		"store":
-			hud.open_shop("Genel Mağaza", ["konserve", "kuru_et", "kahve", "kibrit", "mermi", "bandaj", "battaniye", "tonik"], {"deri": 9, "pismis_et": 5, "cig_et": 2})
+			hud.open_shop("Genel Mağaza", ["konserve", "kuru_et", "kahve", "kibrit", "mermi", "bandaj", "battaniye", "tonik", "solucan", "havuc", "bandana", "firca"],
+				{"deri_kotu": 4, "deri": 9, "deri_iyi": 18, "efsane_post": 80, "pismis_et": 5, "cig_et": 2, "alabalik": 3, "levrek": 4, "yayin": 7,
+				"efsane_balik": 70, "cep_saati": 12, "altin_yuzuk": 15, "altin_kulce": 45, "bogurtlen": 1, "post_ceket": 30})
+		"gunsmith":
+			hud.panels.gunsmith()
 		"stranger":
 			if not Game.flags.get("stranger_done", false):
 				hud.dialog("Gizemli Yabancı", "Senin gibileri bilirim. Gözlerinde ateş var, cebinde değil. Kanyondaki Jesse Holt'u tanırsın değil mi? Onu öldürmek kolay... affetmek zor.", [
@@ -224,7 +237,12 @@ func talk(id: String) -> void:
 			else:
 				hud.dialog("Gizemli Yabancı", "Rüzgâr dönüyor, Wade.", [["...", func(): pass]])
 		"bartender":
-			hud.dialog("Barmen Gus", "Viski 1 dolar, laf ücretsiz. Ne istersin?", [
+			hud.dialog("Barmen Gus", "Viski 1 dolar, laf ücretsiz. Ne istersin?" + _mem("bartender"), [
+				["Kart masasına otur (Blackjack)", func(): hud.panels.blackjack()],
+				["Sıcak yemek ($2)", func():
+					if Game.money >= 2:
+						Game.add_money(-2); Game.hunger = minf(100, Game.hunger + 60); Game.warmth = minf(100, Game.warmth + 10); Game.stats_changed.emit()
+					else: Game.notify.emit("$2 gerekli", "warn")],
 				["Viski ver ($1)", func():
 					if Game.money >= 1:
 						Game.add_money(-1); Game.warmth = minf(100, Game.warmth + 25); Game.stamina = minf(100, Game.stamina + 15); Game.stats_changed.emit()
@@ -303,5 +321,35 @@ func _ending() -> void:
 		["Bitmedi.", func():
 			Game.add_honor(5)
 			hud.chapter_end(Game.honor)
+			Game.unlock("bolum1")
 			_set_quest("serbest", 0)],
 	])
+
+func _mem(id: String) -> String:
+	if Game.flags.get("npc_mem", {}).get(id, "") == "saldiri":
+		return "\n\n[color=#ff9070](Sana soğuk bakıyor: saldırını unutmadı.)[/color]"
+	return ""
+
+func _sheriff_default() -> void:
+	var hud = Game.world.hud
+	var opts := []
+	if Law.wanted > 0:
+		opts.append(["Teslim ol", func(): Law.surrender()])
+	if Law.bounty > 0:
+		opts.append(["Başımdaki ödülü öde ($%d)" % Law.bounty, func():
+			if Law.pay_bounty():
+				hud.dialog("Şerif Amos Reed", "Borcun kapandı. Temiz bir sayfa aç evlat.", [["Açacağım.", func(): pass]])])
+	var b: Dictionary = Events.bounty
+	if not b.is_empty():
+		opts.append(["Ödül avını teslim et (%s)" % b.ad, func():
+			var r := Events.deliver_bounty()
+			if r > 0:
+				hud.dialog("Şerif Amos Reed", "İyi iş. Al ödülünü: $%d. Panoda yenileri var." % r, [["Teşekkürler.", func(): pass]])
+			else:
+				hud.dialog("Şerif Amos Reed", "Getirdiğin bir şey yok. Diri getirirsen tam ödül, ölüyse rozetini getir.", [["Tamam.", func(): pass]])])
+	opts.append(["İlan panosuna bak", func(): hud.panels.bounty_board()])
+	opts.append(["Şerif.", func(): pass])
+	var line: String = ["Kasabamda sorun istemem.", "Kanyon yolunda dikkatli ol.", "Onurlu adam, kanunu korkmadan selamlar."][randi() % 3]
+	if Law.bounty > 0: line = "Başında $%d ödül var. Ya ödersin ya da hücreyi boylarsın." % Law.bounty
+	elif Game.honor >= 40: line = "Callahan. Seninle gurur duyuyorum. Kasaba sana borçlu."
+	hud.dialog("Şerif Amos Reed", line + _mem("sheriff"), opts)

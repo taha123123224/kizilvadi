@@ -7,6 +7,7 @@ var world: Node
 var camp_fire: Campfire
 var bandit_fire: Campfire
 var spots := {}          # isim -> Vector3 (NPC / görev noktaları)
+var house_doors: Array = []
 var night_lights: Array[Light3D] = []
 var _body: StaticBody3D
 
@@ -136,6 +137,7 @@ func _build_camp() -> void:
 	world.campfires.append(camp_fire)
 	# çadırlar
 	_tent(c + Vector3(-12, 0, -7), 0.6, Color(0.78, 0.72, 0.6))
+	spots["camp_tent"] = g(c.x - 9.5, c.z - 4.5)
 	_tent(c + Vector3(9, 0, -10), -0.5, Color(0.7, 0.66, 0.55))
 	_tent(c + Vector3(-4, 0, 13), 3.0, Color(0.62, 0.58, 0.5))
 	_wagon(c + Vector3(10, 0, 5), 2.2)
@@ -226,7 +228,7 @@ func _build_town() -> void:
 	var c := g(Terrain.TOWN.x, Terrain.TOWN.y)
 	spots["town"] = c
 	var north := [["GENEL MAĞAZA", 13.0, 6.0], ["SALON", 15.0, 7.0], ["OTEL", 12.0, 8.0], ["BANKA", 10.0, 6.0]]
-	var south := [["ŞERİF", 10.0, 5.5], ["DOKTOR", 9.0, 5.5], ["DEMİRCİ", 12.0, 5.0], ["BERBER", 8.0, 5.0]]
+	var south := [["ŞERİF", 10.0, 5.5], ["DOKTOR", 9.0, 5.5], ["SİLAHÇI", 12.0, 5.0], ["BERBER", 8.0, 5.0]]
 	var bx := -54.0
 	var built := {}
 	for b in north:
@@ -251,6 +253,33 @@ func _build_town() -> void:
 	spots["doctor_door"] = door_pos(built["DOKTOR"])
 	spots["sheriff"] = door_pos(built["ŞERİF"], 3.6)
 	spots["hotel_door"] = door_pos(built["OTEL"])
+	spots["gunsmith_door"] = door_pos(built["SİLAHÇI"])
+	spots["board"] = door_pos(built["ŞERİF"], 2.6) + built["ŞERİF"].global_basis.x * 3.6
+	house_doors = [door_pos(built["BANKA"]), door_pos(built["BERBER"]), door_pos(built["OTEL"]), door_pos(built["GENEL MAĞAZA"]), door_pos(built["DOKTOR"]), door_pos(built["SİLAHÇI"])]
+	# ödül panosu
+	var bp: Vector3 = spots["board"]
+	var board := Node3D.new(); add_child(board); board.global_position = bp
+	var bm := AssetDB.material("planks_dark", Vector3(0.5, 0.5, 0.5))
+	_box(board, Vector3(0.12, 2.2, 0.12), Vector3(-0.8, 1.1, 0), bm)
+	_box(board, Vector3(0.12, 2.2, 0.12), Vector3(0.8, 1.1, 0), bm)
+	_box(board, Vector3(1.9, 1.0, 0.06), Vector3(0, 1.6, 0), bm, false)
+	for k in 3:
+		_box(board, Vector3(0.42, 0.55, 0.01), Vector3(-0.55 + k * 0.55, 1.6, 0.04), Fallback.mat(Color(0.86, 0.8, 0.62)), false)
+	_label(board, "ARANIYOR", Vector3(0, 2.35, 0.05), 64, Color(0.95, 0.85, 0.6))
+	board.rotation.y = built["ŞERİF"].rotation.y
+	# ahır (kasabanın batı girişi)
+	var st := g(c.x - 72, c.z - 16)
+	spots["stable"] = st
+	var stable := Node3D.new(); add_child(stable); stable.global_position = st
+	var sm := AssetDB.material("planks", Vector3(0.5, 0.5, 0.5))
+	for k in 6:
+		_box(stable, Vector3(0.14, 1.3, 0.14), Vector3(-5 + k * 2.0, 0.65, -3.0), sm)
+		_box(stable, Vector3(0.14, 1.3, 0.14), Vector3(-5 + k * 2.0, 0.65, 3.0), sm)
+	_box(stable, Vector3(10.2, 0.12, 0.12), Vector3(0, 1.2, -3.0), sm, false)
+	_box(stable, Vector3(10.2, 0.12, 0.12), Vector3(0, 1.2, 3.0), sm, false)
+	_box(stable, Vector3(6.0, 3.2, 4.0), Vector3(-3, 1.6, -6.0), AssetDB.material("siding", Vector3(0.4, 0.4, 0.4)))
+	_label(stable, "AHIR", Vector3(-3, 3.6, -3.9), 90)
+	_place("wooden_bucket_01", st + Vector3(2, 0.3, 1))
 	# su kulesi
 	var tower_p := g(c.x - 66, c.z + 30)
 	var tower := Node3D.new(); add_child(tower); tower.global_position = tower_p
@@ -286,6 +315,7 @@ func _build_town() -> void:
 	_place("round_wooden_table_01", sal.global_position + Vector3(4, 0.35, 7.4))
 	_place("WoodenChair_01", sal.global_position + Vector3(5, 0.35, 7.6), 1.2)
 	spots["stranger"] = sal.global_position + Vector3(-3, 0.4, 7.8)
+	spots["card_table"] = sal.global_position + Vector3(4, 0.35, 7.4)
 
 func _hitch(p: Vector3) -> void:
 	var root := Node3D.new(); add_child(root); root.global_position = p

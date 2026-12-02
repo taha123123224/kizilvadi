@@ -27,7 +27,7 @@ var ready_done := false
 
 func _ready() -> void:
 	Game.world = self
-	quality = int(Game.settings.kalite)
+	quality = clampi(int(Game.settings.kalite), 0, 4)
 	hud = HUD.new()
 	add_child(hud)
 	hud.show_loading("Dünya hazırlanıyor...")
@@ -71,6 +71,8 @@ func _build() -> void:
 	_spawn_people()
 	_spawn_bandits()
 	_spawn_townsfolk()
+	_spawn_herbs()
+	_setup_services()
 	for i in 12:
 		_spawn_animal(true)
 	_spawn_birds()
@@ -107,6 +109,10 @@ func _build() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--horse"):
 		add_child(load("res://tools/HorseShot.gd").new())
+	if OS.get_cmdline_user_args().has("--shot13"):
+		add_child(load("res://tools/Shot13.gd").new())
+	if OS.get_cmdline_user_args().has("--systest"):
+		add_child(load("res://tools/SystemsTest.gd").new())
 	if OS.get_cmdline_user_args().has("--test"):
 		var tester = load("res://tools/AutoTest.gd").new()
 		add_child(tester)
@@ -153,7 +159,7 @@ func _build_sky() -> void:
 	env.fog_sky_affect = 0.15
 	var sun := sky.sun
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = [80.0, 140.0, 220.0, 320.0][quality]
+	sun.directional_shadow_max_distance = [80.0, 140.0, 220.0, 320.0, 450.0][quality]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sky.moon.shadow_enabled = quality >= 2
 	if quality <= 1:
@@ -161,11 +167,16 @@ func _build_sky() -> void:
 		sky.sky.cumulus_steps_horizon = 8
 	sun.shadow_blur = 1.2
 	sun.light_angular_distance = 0.6
-	get_viewport().scaling_3d_scale = [0.6, 0.7, 0.8, 1.0][quality]
 	if quality <= 1:
 		RenderingServer.directional_shadow_atlas_set_size(2048, true)
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 3 else Viewport.SCALING_3D_MODE_BILINEAR
-	get_viewport().scaling_3d_scale = [0.58, 0.67, 0.8, 1.0][quality]
+	get_viewport().scaling_3d_scale = [0.58, 0.67, 0.8, 1.0, 1.0][quality]
+	if quality >= 4:
+		env.sdfgi_use_occlusion = true
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.004
+		env.ssao_intensity = 2.0
+		sun.shadow_blur = 1.6
 
 func get_time() -> float:
 	return sky.current_time
@@ -190,7 +201,10 @@ func skip_time(hours: float) -> void:
 
 func load_state(d: Dictionary) -> void:
 	var p: Array = d.pos
-	player.respawn(Vector3(p[0], p[1] + 0.5, p[2]))
+	player.respawn_at(Vector3(p[0], p[1] + 0.5, p[2]))
+	player.equip(Game.weapon if Game.has_weapon(Game.weapon) else "yumruk")
+	horse.set_breed(str(Game.horse.irk))
+	for n in get_tree().get_nodes_in_group("gunman"): n.queue_free()
 	Game.health = d.health
 	sky.current_time = float(d.time)
 	weather.set_state(int(d.weather), true)
@@ -234,9 +248,9 @@ func start_new_game() -> void:
 	hud.tip("Hareket: %s   •   Koş: %s   •   Etrafına bak: Fare" % [HUD.key("W A S D"), HUD.key("Shift")], "move")
 	hud.tip("Ezra'nın yanına git ve %s ile konuş. Hedefin pusuladaki turuncu ok." % HUD.key("E"), "talk")
 
-func continue_game() -> void:
+func continue_game(slot := -1) -> void:
 	_begin_play()
-	Game.load_game()
+	Game.load_game(slot)
 
 func _begin_play() -> void:
 	Game.playing = true
@@ -297,6 +311,8 @@ func _spawn_people() -> void:
 	_npc("doctor", "Doktor Harlow", Color(0.25, 0.25, 0.28), Color(0.1, 0.1, 0.1), sp.doctor_door, 0.0)
 	_npc("bartender", "Barmen Gus", Color(0.75, 0.7, 0.62), Color(0.2, 0.2, 0.2), sp.saloon_door, PI, false)
 	_npc("stranger", "Gizemli Yabancı", Color(0.18, 0.18, 0.2), Color(0.05, 0.05, 0.05), sp.stranger, PI)
+	_npc("gunsmith", "Silahçı Hendricks", Color(0.4, 0.32, 0.24), Color(0.15, 0.1, 0.06), sp.gunsmith_door, PI)
+	_schedules()
 	# haydut sandığı
 	var chest := Interact.make(self, sp.bandit_chest + Vector3(0, 0.5, 0), "Sandığı aç", func(): Story.open_chest(), 2.5)
 	chest.name = "BanditChest"
@@ -520,30 +536,28 @@ func _spawn_townsfolk() -> void:
 	var c: Vector3 = locations.spots["town"]
 	var rng := RandomNumberGenerator.new(); rng.seed = 77
 	var cloths := [Color(0.55, 0.45, 0.35), Color(0.4, 0.42, 0.5), Color(0.6, 0.35, 0.3), Color(0.45, 0.5, 0.38), Color(0.7, 0.62, 0.5), Color(0.35, 0.3, 0.28)]
-	for i in 7:
-		var female := i % 3 == 1
-		var rig := Rig.human(cloths[i % cloths.size()], Color(0.18 + rng.randf() * 0.2, 0.12, 0.08), not female, female)
-		var w := Node3D.new()
-		w.name = "Townsfolk%d" % i
-		w.add_to_group("townsfolk")
-		add_child(w)
-		w.add_child(rig)
-		var lane := rng.randf_range(-6.5, 6.5)
-		var a := Vector3(c.x - 60 + rng.randf() * 20, 0, c.z + lane)
-		var b := Vector3(c.x + 40 + rng.randf() * 20, 0, c.z + lane + rng.randf_range(-1.5, 1.5))
-		var spd := rng.randf_range(1.1, 1.5)
-		var t0 := rng.randf()
-		Rig.play(rig, "Walk", spd / 1.4)
-		var dur := a.distance_to(b) / spd
-		var tw := w.create_tween().set_loops()
-		var walk := func(from: Vector3, to: Vector3):
-			return func(f: float):
-				var p := from.lerp(to, f)
-				w.global_position = Vector3(p.x, terrain.height_at(p.x, p.z), p.z)
-				w.rotation.y = atan2(-(to.x - from.x), -(to.z - from.z))
-		tw.tween_method(walk.call(a, b), t0, 1.0, dur * (1.0 - t0))
-		tw.tween_method(walk.call(b, a), 0.0, 1.0, dur)
-		tw.tween_method(walk.call(a, b), 0.0, t0, dur * t0)
+	var names := ["Kasabalı Ned", "Martha Willis", "Demirci Otto", "Çiftçi Abner", "Clara Pike", "Postacı Lyle", "Madenci Hal", "Rose Duvall"]
+	var sp := locations.spots
+	var doors: Array = [sp.store_door, sp.saloon_door, sp.hotel_door, sp.doctor_door, sp.sheriff_door, sp.gunsmith_door]
+	var wps: Array = []
+	for k in 10:
+		var lx := c.x - 60 + k * 12.0
+		wps.append(Vector3(lx, terrain.height_at(lx, c.z), c.z + rng.randf_range(-5.5, 5.5)))
+	wps.append_array(doors)
+	for i in 8:
+		var cv := Civilian.new()
+		cv.display = names[i]
+		cv.female = i % 3 == 1
+		cv.cloth = cloths[i % cloths.size()]
+		cv.home_door = locations.house_doors[i % locations.house_doors.size()]
+		cv.waypoints = wps
+		cv.social_spot = sp.saloon_door + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-1, 2))
+		cv.porches = doors
+		cv.speed = rng.randf_range(1.15, 1.45)
+		cv.name = "Townsfolk%d" % i
+		add_child(cv)
+		var start: Vector3 = wps[rng.randi() % wps.size()]
+		cv.global_position = Vector3(start.x, terrain.height_at(start.x, start.z), start.z)
 	# bağlı atlar
 	for i in 3:
 		var h := Rig.horse([Color(0.45, 0.3, 0.2), Color(0.2, 0.18, 0.16), Color(0.75, 0.68, 0.6)][i], 1.7)
@@ -572,3 +586,131 @@ func _actor_lod() -> void:
 		var d: float = (n as Node3D).global_position.distance_to(pp)
 		if ap: ap.active = d < 80.0
 		rig.visible = d < 260.0
+
+# ------------------------------------------------------------------ v1.3: servisler, otlar, kanun
+func npc_pos(id: String) -> Vector3:
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n.npc_id == id: return n.global_position
+	return locations.spots.get(id, locations.spots.town)
+
+func npc_node(id: String) -> NPC:
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n.npc_id == id: return n
+	return null
+
+func alert_civilians(pos: Vector3, radius: float) -> void:
+	for c in get_tree().get_nodes_in_group("civilian"):
+		if c.global_position.distance_to(pos) < radius: c.scare(pos)
+
+func spawn_lawmen(n: int, near: Vector3) -> void:
+	for i in n:
+		var a := randf() * TAU
+		var r := randf_range(55.0, 80.0)
+		var x := clampf(near.x + cos(a) * r, -500, 500)
+		var z := clampf(near.z + sin(a) * r, -500, 500)
+		var b := Bandit.new()
+		b.faction = "law"
+		b.display = "Şerif Yardımcısı"
+		b.home = Vector3(x, 0, z)
+		add_child(b)
+		b.global_position = Vector3(x, terrain.height_at(x, z) + 0.5, z)
+		b.home = b.global_position
+		b.alert()
+
+const HERBS := {"adacayi": [Color(0.62, 0.66, 0.55), "desert"], "civanpercemi": [Color(0.95, 0.93, 0.85), "grass"],
+	"ginseng": [Color(0.75, 0.2, 0.15), "forest"], "bogurtlen": [Color(0.25, 0.1, 0.3), "river"]}
+
+func _spawn_herbs() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 4242
+	var mesh := Flora.get_mesh("sage", 0, true)
+	var placed := 0
+	for _i in 900:
+		if placed >= 90: break
+		var x := rng.randf_range(-420, 420)
+		var z := rng.randf_range(-420, 420)
+		if terrain.normal_at(x, z).y < 0.85 or terrain.river_distance(x, z) < 6.0: continue
+		var b := terrain.biome_at(x, z)
+		var kind := ""
+		if terrain.river_distance(x, z) < 26.0: kind = "bogurtlen"
+		elif b.a > 0.5: kind = "ginseng"
+		elif b.b > 0.5: kind = "adacayi"
+		elif b.r < 0.1: kind = "civanpercemi"
+		if kind == "": continue
+		var p := Vector3(x, terrain.height_at(x, z), z)
+		var root := Node3D.new()
+		add_child(root)
+		root.global_position = p
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.scale = Vector3.ONE * 0.55
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 70.0
+		root.add_child(mi)
+		var fl := MeshInstance3D.new()
+		var sm := SphereMesh.new(); sm.radius = 0.07; sm.height = 0.12; sm.radial_segments = 6; sm.rings = 3
+		fl.mesh = sm
+		var m := StandardMaterial3D.new(); m.albedo_color = HERBS[kind][0]; m.emission_enabled = true; m.emission = HERBS[kind][0] * 0.25
+		fl.material_override = m
+		fl.position = Vector3(0, 0.38, 0)
+		fl.visibility_range_end = 70.0
+		root.add_child(fl)
+		var k2 := kind
+		var it := Interact.make(root, p + Vector3(0, 0.4, 0), "Topla: " + Game.ITEMS[kind].ad, Callable(), 1.8)
+		it.action = func():
+			Game.add_item(k2, 1 if k2 != "bogurtlen" else 3)
+			Game.stat_add("bitki")
+			root.visible = false
+			it.enabled = false
+			get_tree().create_timer(600.0).timeout.connect(func():
+				root.visible = true
+				it.enabled = true)
+		placed += 1
+
+## Ahır, silahçı, ödül panosu, kart masası, otel ve çadırda uyku, kamp bağışı
+func _setup_services() -> void:
+	var sp := locations.spots
+	Interact.make(self, sp.board + Vector3(0, 1.0, 0), "İlan panosu (ödül avı)", func(): hud.panels.bounty_board(), 2.4)
+	Interact.make(self, sp.stable + Vector3(0, 1.0, 0), "Ahır: at al / değiştir, yem", func(): hud.panels.stable(), 3.0)
+	Interact.make(self, sp.card_table + Vector3(0, 1.0, 0), "Kart masası: Blackjack", func(): hud.panels.blackjack(), 2.4)
+	var hotel := Interact.make(self, sp.hotel_door + Vector3(0, 1.0, 0), "Otel odası kirala ve uyu ($2)", Callable(), 2.4)
+	hotel.action = func():
+		if Game.money < 2: Game.notify.emit("Oda için $2 gerekli", "warn"); return
+		Game.add_money(-2)
+		sleep_until_morning(true)
+	var tent := Interact.make(self, sp.camp_tent + Vector3(0, 0.8, 0), "Çadırında uyu (sabaha kadar)", func(): sleep_until_morning(false, true), 2.6)
+	tent.name = "CampTent"
+
+func sleep_until_morning(paid := false, at_camp := false) -> void:
+	skip_time(-1.0)
+	Game.rest = 100.0
+	Game.stamina = 100.0
+	Game.focus = maxf(Game.focus, 70.0)
+	Game.health = minf(100.0, Game.health + 35.0)
+	Game.hunger = maxf(0.0, Game.hunger - 18.0)
+	Game.thirst = maxf(0.0, Game.thirst - 22.0)
+	if paid:
+		Game.hunger = maxf(Game.hunger, 45.0); Game.warmth = 80.0
+		hud.banner("", "Temiz çarşaflar, sıcak bir banyo. Güne dinç başladın.")
+	if at_camp: Events.camp_morning()
+	Game.stats_changed.emit()
+	Game.save_game(0)
+	Story.on_event("slept", {})
+
+## Ana karakterlerin günlük programı: [saat, konum, yön, "gizli"?]
+func _schedules() -> void:
+	var sp := locations.spots
+	var c: Vector3 = sp.town
+	var g := func(v: Vector3) -> Vector3: return Vector3(v.x, terrain.height_at(v.x, v.z), v.z)
+	var plan := {
+		"store": [[0.0, sp.store_door, PI, "gizli"], [7.0, sp.store_door, PI], [21.0, sp.store_door, PI, "gizli"]],
+		"doctor": [[0.0, sp.doctor_door, 0.0, "gizli"], [8.0, sp.doctor_door, 0.0], [19.5, sp.doctor_door, 0.0, "gizli"]],
+		"gunsmith": [[0.0, sp.gunsmith_door, PI, "gizli"], [7.5, sp.gunsmith_door, PI], [19.0, g.call(sp.saloon_door + Vector3(2.5, 0, 2.0)), PI], [22.5, sp.gunsmith_door, PI, "gizli"]],
+		"bartender": [[0.0, sp.saloon_door, PI], [3.0, sp.saloon_door, PI, "gizli"], [10.0, sp.saloon_door, PI]],
+		"sheriff": [[0.0, sp.sheriff_door, 0.0, "gizli"], [6.0, sp.sheriff, 0.0], [12.0, g.call(sp.saloon_door + Vector3(-2.5, 0, 2.5)), PI],
+			[13.5, g.call(c + Vector3(30, 0, 0)), PI / 2.0], [15.5, sp.sheriff, 0.0], [22.0, sp.sheriff_door, 0.0, "gizli"]],
+		"ezra": [[0.0, sp.ezra, PI * 0.8], [7.0, g.call(sp.ezra + Vector3(4.0, 0, -3.0)), 0.4], [17.0, sp.ezra, PI * 0.8]],
+		"lottie": [[0.0, g.call(sp.camp + Vector3(-4, 0, 11)), 0.0, "gizli"], [7.5, sp.lottie, 1.2], [22.0, g.call(sp.camp + Vector3(-4, 0, 11)), 0.0, "gizli"]],
+	}
+	for id in plan:
+		var n := npc_node(id)
+		if n: n.schedule = plan[id]

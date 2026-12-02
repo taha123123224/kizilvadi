@@ -12,6 +12,9 @@ var _speed := 0.0
 var _flee_from := Vector3.ZERO
 var interact: Interact
 var skinned := false
+var legendary := false
+var hits := 0
+var best_quality := 1
 
 func _ready() -> void:
 	add_to_group("animal")
@@ -21,8 +24,16 @@ func _ready() -> void:
 	cs.shape = bs
 	cs.position.y = 0.85
 	add_child(cs)
-	rig = Rig.horse(Color(0.78, 0.55, 0.36), 1.35)
+	rig = Rig.horse(Color(0.93, 0.92, 0.88) if legendary else Color(0.78, 0.55, 0.36), 1.6 if legendary else 1.35)
 	add_child(rig)
+	if legendary:
+		hp = 6
+		add_to_group("legendary")
+		var l := Label3D.new()
+		l.text = "Efsanevi Ak Geyik"; l.font_size = 44; l.pixel_size = 0.004; l.position.y = 2.4
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.outline_size = 8; l.modulate = Color(1, 0.9, 0.6)
+		l.visibility_range_end = 40.0
+		add_child(l)
 	_antlers()
 	_heading = randf() * TAU
 	_t = randf_range(2, 6)
@@ -68,6 +79,7 @@ func _physics_process(delta: float) -> void:
 		var spook := 14.0 if p.velocity.length() < 3.0 else 30.0
 		if p.get("crouching"): spook = 7.0
 		if p.mounted: spook = 38.0
+		if legendary: spook *= 1.5
 		if d < spook:
 			startle(p.global_position)
 	# su veya dik yamaçtan kaçın
@@ -91,6 +103,9 @@ func startle(from: Vector3) -> void:
 
 func take_damage(n: int, from = null) -> void:
 	if state == DEAD: return
+	hits += 1
+	if from == Game.player and Game.player.has_method("weapon_quality"):
+		best_quality = Game.player.weapon_quality() - (hits - 1)
 	hp -= n
 	if hp <= 0:
 		_die()
@@ -107,7 +122,7 @@ func _die() -> void:
 	tw.parallel().tween_property(rig, "position:y", 0.35, 0.6)
 	$CollisionShape3D.disabled = true
 	interact = Interact.make(self, global_position + Vector3(0, 0.6, 0), "Postunu yüz", _skin, 2.8)
-	Game.deer_killed += 1
+	if not legendary: Game.deer_killed += 1
 	Game.world.last_kill_pos = global_position
 	Story.on_event("deer_killed", {})
 
@@ -115,8 +130,15 @@ func _skin() -> void:
 	if skinned: return
 	skinned = true
 	interact.enabled = false
-	Game.add_item("cig_et", 2)
-	Game.add_item("deri", 1)
+	Game.add_item("cig_et", 3 if legendary else 2)
+	if legendary:
+		Game.add_item("efsane_post", 1)
+		Events.legend_hunted()
+	else:
+		var q := clampi(best_quality, 0, 2)
+		Game.add_item(["deri_kotu", "deri", "deri_iyi"][q], 1)
+		if q == 2: Game.unlock("temiz_atis")
+	Game.stat_add("post")
 	Story.on_event("deer_skinned", {})
 	var tw := create_tween()
 	tw.tween_interval(40.0)

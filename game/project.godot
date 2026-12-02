@@ -15,6 +15,8 @@ Game="*res://scripts/autoload/Game.gd"
 AssetDB="*res://scripts/autoload/AssetDB.gd"
 Audio="*res://scripts/autoload/Audio.gd"
 Story="*res://scripts/story/Story.gd"
+Law="*res://scripts/autoload/Law.gd"
+Events="*res://scripts/autoload/Events.gd"
 
 [display]
 

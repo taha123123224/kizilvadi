@@ -121,6 +121,7 @@ func _on_interact() -> void:
 		opts.append(["Et pişir (%d çiğ et)" % Game.count("cig_et"), _cook])
 	if Game.has_item("matara_bos") and false:
 		pass
+	opts.append(["Üretim ve yemek tarifleri (K)", func(): hud.panels.crafting()])
 	opts.append(["Kahve demle (1 kahve)" if Game.has_item("kahve") else "Biraz ısın", _warm])
 	opts.append(["Sabaha kadar uyu", func(): _sleep(true)])
 	opts.append(["3 saat dinlen", func(): _sleep(false)])
@@ -144,9 +145,12 @@ func _warm() -> void:
 func _sleep(full: bool) -> void:
 	Game.world.skip_time(-1.0 if full else 3.0)
 	Game.stamina = 100.0
+	Game.rest = 100.0 if full else minf(100.0, Game.rest + 30.0)
 	Game.health = minf(100.0, Game.health + (35.0 if full else 12.0))
+	if full and Game.world.locations.camp_fire == self:
+		Events.camp_morning()
 	Game.hunger = maxf(0.0, Game.hunger - (18.0 if full else 6.0))
 	Game.thirst = maxf(0.0, Game.thirst - (22.0 if full else 8.0))
 	Game.stats_changed.emit()
-	Game.save_game()
+	Game.save_game(0)
 	Story.on_event("slept", {})
