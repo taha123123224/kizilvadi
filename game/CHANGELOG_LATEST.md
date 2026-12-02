@@ -1,0 +1,4 @@
+- İlk sürüm: Bölüm 1 — Kül ve Toz
+- Launcher: otomatik güncelleme ve Poly Haven asset indirme
+- 5 görev, seçimli diyaloglar, onur sistemi
+- Avcılık, at, kamp ateşi, dinamik hava durumu

@@ -1,0 +1,65 @@
+# Oyun kodu değişip game/VERSION güncellenince otomatik derler ve GitHub Release yayınlar.
+# Launcher (KizilVadi.exe) açılışta bu sürümü görür ve "Oyun güncelleniyor" diyerek indirir.
+name: Oyun sürümü yayınla
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "game/**"
+      - "launcher/assets_manifest.json"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sürümü oku
+        id: ver
+        run: |
+          VER=$(tr -d '[:space:]' < game/VERSION)
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "$VER" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$VER zaten yayınlanmış, atlanıyor."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Godot indir
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -O godot.zip
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          chmod +x godot
+
+      - name: Oyun paketini derle
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          mkdir -p out
+          ./godot --headless --editor --quit --path game || true
+          ./godot --headless --path game --export-pack "Windows Desktop" "$PWD/out/KizilVadiOyun.pck"
+          cp launcher/assets_manifest.json out/
+          ls -la out
+
+      - name: Release yayınla
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          NOTES_FILE=game/CHANGELOG_LATEST.md
+          if [ -f "$NOTES_FILE" ]; then NOTES=$(cat "$NOTES_FILE"); else NOTES="Yeni sürüm"; fi
+          gh release create "${{ steps.ver.outputs.ver }}" out/KizilVadiOyun.pck out/assets_manifest.json \
+            --repo "$GITHUB_REPOSITORY" --title "Kızıl Vadi ${{ steps.ver.outputs.ver }}" --notes "$NOTES"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

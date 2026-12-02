@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
-# Yeni oyun sürümü yayınlar: oyun paketini dışa aktarır ve GitHub Release olarak yükler.
-# Launcher açılışta bu sürümü görür ve "Oyun güncelleniyor" diyerek indirir.
-# Kullanım: tools/release.sh v1.0.1 "Değişiklik notları"
+# Yeni sürüm: game/VERSION ve game/CHANGELOG_LATEST.md güncellenip main'e push edilir.
+# GitHub Actions (.github/workflows/release.yml) oyunu derler ve Release yayınlar.
+# Kullanım: tools/release.sh v1.0.1 "- değişiklik 1" "- değişiklik 2"
 set -euo pipefail
-VER="${1:?sürüm gerekli, ör. v1.0.1}"
-NOTES="${2:-Yeni sürüm}"
-GODOT="${GODOT:-godot}"
+VER="${1:?sürüm gerekli, ör. v1.0.1}"; shift
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/build/release/$VER"
-mkdir -p "$OUT"
-"$GODOT" --headless --editor --quit --path "$ROOT/game" >/dev/null 2>&1 || true
-"$GODOT" --headless --path "$ROOT/game" --export-pack "Windows Desktop" "$OUT/KizilVadiOyun.pck"
-cp "$ROOT/launcher/assets_manifest.json" "$OUT/assets_manifest.json"
-gh release create "$VER" "$OUT/KizilVadiOyun.pck" "$OUT/assets_manifest.json" \
-  --repo taha123123224/kizilvadi --title "Kızıl Vadi $VER" --notes "$NOTES"
-echo "Yayınlandı: $VER"
+printf "%s\n" "$VER" > "$ROOT/game/VERSION"
+printf "%s\n" "$@" > "$ROOT/game/CHANGELOG_LATEST.md"
+git -C "$ROOT" add game/VERSION game/CHANGELOG_LATEST.md
+git -C "$ROOT" commit -m "Sürüm $VER"
+git -C "$ROOT" push
+echo "Push edildi; GitHub Actions $VER sürümünü yayınlayacak."
