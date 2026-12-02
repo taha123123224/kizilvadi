@@ -1,0 +1,21 @@
+config_version=5
+
+[application]
+
+config/name="Kızıl Vadi Launcher"
+run/main_scene="res://Launcher.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.06, 0.04, 0.03, 1)
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=1120
+window/size/viewport_height=620
+window/size/resizable=false
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

@@ -1,0 +1,153 @@
+{
+ "version": 1,
+ "textures": [
+  {
+   "slot": "grass",
+   "ids": [
+    "aerial_grass_rock",
+    "grass_path_2"
+   ]
+  },
+  {
+   "slot": "forest",
+   "ids": [
+    "forest_ground_04",
+    "forrest_ground_01"
+   ]
+  },
+  {
+   "slot": "dirt",
+   "ids": [
+    "dry_ground_01",
+    "brown_mud_dry"
+   ]
+  },
+  {
+   "slot": "rock",
+   "ids": [
+    "rock_boulder_cracked",
+    "aerial_rocks_02"
+   ]
+  },
+  {
+   "slot": "desert",
+   "ids": [
+    "red_laterite_soil_stones",
+    "red_dirt_mud_01"
+   ]
+  },
+  {
+   "slot": "gravel",
+   "ids": [
+    "dry_riverbed_rock",
+    "gravel_road"
+   ]
+  },
+  {
+   "slot": "road",
+   "ids": [
+    "gravel_road",
+    "dirt_floor"
+   ]
+  },
+  {
+   "slot": "planks",
+   "ids": [
+    "brown_planks_07",
+    "old_planks_02"
+   ]
+  },
+  {
+   "slot": "planks_dark",
+   "ids": [
+    "dark_planks",
+    "brown_planks_09"
+   ]
+  },
+  {
+   "slot": "siding",
+   "ids": [
+    "raw_plank_wall",
+    "planks_brown_10"
+   ]
+  },
+  {
+   "slot": "roof",
+   "ids": [
+    "roof_planks",
+    "brown_planks_08"
+   ]
+  },
+  {
+   "slot": "floor",
+   "ids": [
+    "old_wood_floor",
+    "plank_flooring_03"
+   ]
+  }
+ ],
+ "models": [
+  "pine_tree_01",
+  "fir_tree_01",
+  "pine_sapling_medium",
+  "fir_sapling_medium",
+  "pine_sapling_small",
+  "dead_tree_trunk",
+  "dead_tree_trunk_02",
+  "dead_quiver_trunk",
+  "quiver_tree_01",
+  "quiver_tree_02",
+  "boulder_01",
+  "namaqualand_boulder_02",
+  "namaqualand_boulder_03",
+  "namaqualand_boulder_04",
+  "namaqualand_boulder_05",
+  "namaqualand_boulder_06",
+  "namaqualand_cliff_01",
+  "namaqualand_cliff_02",
+  "rock_face_01",
+  "rock_face_02",
+  "namaqualand_rocks_01",
+  "namaqualand_stones_01",
+  "rock_07",
+  "rock_09",
+  "grass_medium_01",
+  "grass_medium_02",
+  "grass_bermuda_01",
+  "othonna_cerarioides",
+  "cheiridopsis_succulent",
+  "crystalline_iceplant",
+  "dry_branches_medium_01",
+  "bark_debris_01",
+  "pine_roots",
+  "stone_fire_pit",
+  "wooden_barrels_01",
+  "wooden_crate_02",
+  "old_military_crate",
+  "wooden_lantern_01",
+  "Lantern_01",
+  "wooden_axe",
+  "rusted_spade_01",
+  "wooden_bucket_01",
+  "WoodenChair_01",
+  "WoodenTable_01",
+  "Rockingchair_01",
+  "wooden_stool_01",
+  "round_wooden_table_01",
+  "painted_wooden_bench",
+  "wine_bottles_01",
+  "old_bed_frame",
+  "treasure_chest",
+  "medical_box",
+  "pot_enamel_01",
+  "brass_pot_01",
+  "vintage_binocular",
+  "seadogs_compass",
+  "vintage_lighter",
+  "wooden_picnic_table",
+  "wooden_bucket_02",
+  "wooden_stool_02",
+  "painted_wooden_shelves",
+  "Shelf_01"
+ ]
+}

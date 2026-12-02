@@ -1,0 +1,286 @@
+extends Node
+## Bölüm 1: "Kül ve Toz" — görevler, diyaloglar ve seçimler.
+##
+## Hikâye: 1899. Wade Callahan, Silas Crane çetesinin başarısız tren soygunundan sonra
+## yaralı halde dağılmış eski arkadaşlarıyla birlikte saklanıyor. Kampı yöneten yaşlı Ezra Bell
+## onu ölümden döndürmüş. Çetenin geri kalanı Kızıl Kanyon'da toplanıyor ve kampın erzağını çalmış.
+
+const QUESTS := {
+	"uyanis": {"ad": "Uyanış", "adim": ["Ezra ile konuş", "Yaralarını sar  (Tab > Bandaj ya da 3)"]},
+	"ates": {"ad": "Ateş ve Ekmek", "adim": ["Kampın çevresinden 3 kuru odun topla (%d/3)", "Kamp ateşini yak", "Ezra ile konuş"]},
+	"av": {"ad": "Av Vakti", "adim": ["Doğudaki ovada bir geyik avla  (Sağ tık: nişan, Sol tık: ateş)", "Geyiğin postunu yüz", "Kampa dön ve eti ateşte pişir", "Pişmiş eti Ezra'ya götür"]},
+	"kasaba": {"ad": "Dust Hollow", "adim": ["Atını çağır (H), bin (E) ve Dust Hollow'a git", "Genel mağazada postu sat ve Doktor Toniği al", "Şerif Amos Reed ile konuş"]},
+	"eski_dostlar": {"ad": "Eski Dostlar", "adim": ["Kızıl Kanyon'daki haydut kampına git", "Haydutları etkisiz hale getir (%d kaldı)", "Jesse Holt ile yüzleş", "Haydut sandığını ara", "Kampa dön ve Ezra'ya anlat"]},
+	"serbest": {"ad": "Serbest Dolaşım", "adim": ["Bölüm 1 tamamlandı. Vadiyi keşfet, avlan, hayatta kal."]},
+}
+
+var jesse: Node = null
+
+# ------------------------------------------------------------------ Görev UI bilgisi
+func title() -> String:
+	return QUESTS.get(Game.quest_id, {"ad": ""}).ad
+
+func step_text() -> String:
+	var q: Dictionary = QUESTS.get(Game.quest_id, {})
+	if q.is_empty(): return ""
+	var s: String = q.adim[clampi(Game.quest_step, 0, q.adim.size() - 1)]
+	if s.contains("%d"):
+		if Game.quest_id == "ates": s = s % mini(Game.count("odun"), 3)
+		elif Game.quest_id == "eski_dostlar": s = s % _bandits_left()
+	return s
+
+func target() -> Variant:
+	if Game.world == null: return null
+	var sp: Dictionary = Game.world.locations.spots
+	match Game.quest_id:
+		"uyanis": return sp.ezra if Game.quest_step == 0 else null
+		"ates": return [null, sp.camp, sp.ezra][Game.quest_step] if Game.quest_step > 0 else Game.world.nearest_firewood()
+		"av":
+			match Game.quest_step:
+				0: return Game.world.nearest_animal_pos(Vector3(-60, 0, 140))
+				1: return Game.world.last_kill_pos
+				2: return sp.camp
+				3: return sp.ezra
+		"kasaba": return [sp.town, sp.store_door, sp.sheriff][Game.quest_step]
+		"eski_dostlar":
+			match Game.quest_step:
+				0, 1: return sp.bandit
+				2: return jesse.global_position if jesse and is_instance_valid(jesse) else sp.bandit
+				3: return sp.bandit_chest
+				4: return sp.ezra
+	return null
+
+func _set_quest(qid: String, step: int) -> void:
+	Game.quest_id = qid
+	Game.quest_step = step
+	Game.quest_changed.emit()
+
+func _advance() -> void:
+	Game.quest_step += 1
+	Game.quest_changed.emit()
+	Audio.play("pickup", -6.0, 0.8)
+
+func _start(qid: String) -> void:
+	_set_quest(qid, 0)
+	Game.world.hud.banner("YENİ GÖREV", QUESTS[qid].ad)
+
+func _bandits_left() -> int:
+	var n := 0
+	for b in get_tree().get_nodes_in_group("bandit"):
+		if b.state != Bandit.DEAD and b.state != Bandit.SURRENDER:
+			n += 1
+	return n
+
+# ------------------------------------------------------------------ Olaylar
+func on_event(ev: String, data: Dictionary) -> void:
+	var q := Game.quest_id
+	var s := Game.quest_step
+	match ev:
+		"item_used":
+			if q == "uyanis" and s == 1 and data.id == "bandaj":
+				Game.world.hud.banner("GÖREV TAMAMLANDI", "Uyanış")
+				_start("ates")
+		"inventory":
+			if q == "ates" and s == 0 and Game.count("odun") >= 3:
+				_advance()
+		"fire_lit":
+			if q == "ates" and s == 1:
+				_advance()
+		"deer_killed":
+			if q == "av" and s == 0:
+				_advance()
+		"deer_skinned":
+			if q == "av" and s == 1:
+				_advance()
+		"meat_cooked":
+			if q == "av" and s == 2:
+				_advance()
+		"bought":
+			if q == "kasaba" and s == 1 and data.id == "tonik":
+				_advance()
+		"bandit_killed", "leader_surrender":
+			if ev == "leader_surrender":
+				jesse = data.node
+				Game.world.on_leader_surrender(jesse)
+			if q == "eski_dostlar" and s <= 1:
+				Game.quest_changed.emit()
+				if _bandits_left() == 0:
+					Game.quest_step = 2
+					Game.quest_changed.emit()
+					if jesse == null or not is_instance_valid(jesse):
+						Game.quest_step = 3
+						Game.quest_changed.emit()
+					else:
+						Game.world.hud.banner("", "Jesse Holt silahını bıraktı")
+
+func tick(_delta: float) -> void:
+	# konuma bağlı adımlar
+	var p := Game.player
+	if p == null or Game.world == null: return
+	var sp: Dictionary = Game.world.locations.spots
+	if Game.quest_id == "kasaba" and Game.quest_step == 0 and p.global_position.distance_to(sp.town) < 75.0:
+		_advance()
+		Game.world.hud.banner("DUST HOLLOW", "Nüfus: 212")
+	elif Game.quest_id == "eski_dostlar" and Game.quest_step == 0 and p.global_position.distance_to(sp.bandit) < 60.0:
+		_advance()
+		Game.flags["bandits_hostile"] = true
+		Game.world.hud.banner("KIZIL KANYON", "Silas Crane'in adamları")
+
+# ------------------------------------------------------------------ Diyaloglar
+func talk(id: String) -> void:
+	var hud = Game.world.hud
+	var q := Game.quest_id
+	var s := Game.quest_step
+	match id:
+		"ezra":
+			if q == "uyanis" and s == 0:
+				hud.dialog("Ezra Bell", "Hele şükür, gözlerini açtın Wade. Üç gündür ateşler içinde sayıklıyordun. Tren soygunu... Silas'ın planı hepimizi ateşe attı.", [
+					["Diğerleri nerede?", func(): hud.dialog("Ezra Bell", "Dağıldılar. Bir kısmı Silas'la Kızıl Kanyon'a gitti. Biz kaldık: ben, sen ve Lottie. Önce şu yarayı sar, kanaman yeniden başlamış.", [["Tamam.", func(): _advance()]])],
+					["Silas... Onu bulacağım.", func(): hud.dialog("Ezra Bell", "Öfke seni doyurmaz evlat. Önce yaşaman lazım. Yaranı sar, sonra konuşuruz.", [["Haklısın.", func(): _advance()]])],
+				])
+			elif q == "ates" and s == 2:
+				hud.dialog("Ezra Bell", "İşte böyle. Ateş, umut demektir. Ama erzak bitti; Silas'ın adamları kaçarken kampı da soydu. Al şu mermileri. Doğudaki ovada geyikler otlar. Rüzgârı arkana alma, seni koklarlar.", [
+					["Akşama et olacak.", func():
+						Game.add_item("mermi", 12)
+						Game.world.hud.banner("GÖREV TAMAMLANDI", "Ateş ve Ekmek")
+						_start("av")],
+				])
+			elif q == "av" and s == 3:
+				if Game.has_item("pismis_et"):
+					Game.remove_item("pismis_et")
+					hud.dialog("Ezra Bell", "Hmm... Yıllardır böyle güzel et yememiştim. Dinle Wade: Lottie'nin ilacı bitti, öksürüğü kötüleşiyor. Dust Hollow'daki doktor tonik satar. Postu mağazada satarsın. Atın Kestane dere kenarında, ıslık çal yeter (H).", [
+						["Hemen gidiyorum.", func():
+							Game.add_honor(5)
+							Game.world.hud.banner("GÖREV TAMAMLANDI", "Av Vakti")
+							_start("kasaba")],
+						["Önce kendi karnımı doyurayım.", func():
+							Game.world.hud.banner("GÖREV TAMAMLANDI", "Av Vakti")
+							_start("kasaba")],
+					])
+				else:
+					hud.dialog("Ezra Bell", "Pişmiş et nerede evlat? Çiğ eti ateşte pişir.", [["Tamam.", func(): pass]])
+			elif q == "eski_dostlar" and s == 4:
+				_ending()
+			else:
+				var lines := ["Kamp senin de evin Wade. Ateşin yanında ısın.", "Silas'a güvenmemeliydik... Hepimiz.", "Gece kurtlar yaklaşır, ateşi söndürme.", "Vadide yağmur başladı mı, nehir kabarır."]
+				hud.dialog("Ezra Bell", lines[randi() % lines.size()], [["Görüşürüz.", func(): pass]])
+		"lottie":
+			if q == "kasaba" or q == "eski_dostlar" or q == "serbest":
+				if Game.has_item("tonik") and not Game.flags.get("tonik_verildi", false):
+					hud.dialog("Lottie Hale", "(öksürür) Wade... Bu tonik mi? Bunu benim için mi aldın?", [
+						["Senin için. İç hadi.", func():
+							Game.remove_item("tonik"); Game.flags["tonik_verildi"] = true; Game.add_honor(15)
+							hud.dialog("Lottie Hale", "Sen iyi bir adamsın Wade Callahan. Silas'tan çok daha iyi.", [["...", func(): pass]])],
+						["Bana lazım olabilir.", func(): Game.add_honor(-5)],
+					])
+					return
+			hud.dialog("Lottie Hale", ["(öksürür) İyileşmene sevindim Wade.", "Ezra yine dertli... Bu kamp daha ne kadar dayanır bilmiyorum.", "Geceleri kanyondan silah sesleri geliyor."][randi() % 3], [["Kendine iyi bak.", func(): pass]])
+		"sheriff":
+			if q == "kasaba" and s == 2:
+				hud.dialog("Şerif Amos Reed", "Yabancı... Yüzün bir yerden tanıdık geliyor. Geçen hafta Blackwater hattında bir tren soyuldu. Silas Crane çetesi. Sen ne iş yaparsın?", [
+					["Doğruyu söyle: \"O çetedeydim. Ama artık değilim.\"", func():
+						Game.add_honor(15)
+						Game.flags["sheriff_truth"] = true
+						hud.dialog("Şerif Amos Reed", "Dürüstlüğün hayatını kurtardı evlat. Crane'in adamları Kızıl Kanyon'da kamp kurdu. Onları temizlersen geçmişini unuturum. Ayrıca 25 dolar ödül var.", [["Anlaştık.", func(): _to_bandits()]])],
+					["Yalan söyle: \"Sığır çobanıyım.\"", func():
+						Game.add_honor(-10)
+						hud.dialog("Şerif Amos Reed", "Hı hı. Çoban... Peki çoban, Kızıl Kanyon'daki haydutları temizlemek ister misin? 25 dolar ödül var. Yapmazsan seni bir daha kasabamda görmeyeyim.", [["Hallederim.", func(): _to_bandits()]])],
+				])
+			else:
+				hud.dialog("Şerif Amos Reed", ["Kasabamda sorun istemem.", "Kanyon yolunda dikkatli ol.", "Onurlu adam, kanunu korkmadan selamlar."][randi() % 3], [["Şerif.", func(): pass]])
+		"doctor":
+			hud.open_shop("Doktor Harlow", ["bandaj", "tonik"], {})
+		"store":
+			hud.open_shop("Genel Mağaza", ["konserve", "kuru_et", "kahve", "kibrit", "mermi", "bandaj", "battaniye", "tonik"], {"deri": 9, "pismis_et": 5, "cig_et": 2})
+		"stranger":
+			if not Game.flags.get("stranger_done", false):
+				hud.dialog("Gizemli Yabancı", "Senin gibileri bilirim. Gözlerinde ateş var, cebinde değil. Kanyondaki Jesse Holt'u tanırsın değil mi? Onu öldürmek kolay... affetmek zor.", [
+					["Jesse'yi neden anıyorsun?", func(): hud.dialog("Gizemli Yabancı", "Çünkü yakında kararı sen vereceksin. Al şunu, gecenin soğuğunda işine yarar.", [["Teşekkürler.", func():
+						Game.flags["stranger_done"] = true
+						Game.add_item("battaniye", 1)]])],
+					["Uzak dur benden.", func(): Game.flags["stranger_done"] = true],
+				])
+			else:
+				hud.dialog("Gizemli Yabancı", "Rüzgâr dönüyor, Wade.", [["...", func(): pass]])
+		"bartender":
+			hud.dialog("Barmen Gus", "Viski 1 dolar, laf ücretsiz. Ne istersin?", [
+				["Viski ver ($1)", func():
+					if Game.money >= 1:
+						Game.add_money(-1); Game.warmth = minf(100, Game.warmth + 25); Game.stamina = minf(100, Game.stamina + 15); Game.stats_changed.emit()
+						hud.dialog("Barmen Gus", "Afiyet olsun. Kanyondaki haydutlar geçen gün buraya da uğradı. Biri Jesse diye bağırıyordu.", [["İlginç.", func(): pass]])
+					else:
+						hud.dialog("Barmen Gus", "Paran yoksa su iç.", [["...", func(): pass]])],
+				["Sadece bakıyorum.", func(): pass],
+			])
+		"jesse":
+			_jesse_choice()
+
+func _to_bandits() -> void:
+	Game.world.hud.banner("GÖREV TAMAMLANDI", "Dust Hollow")
+	_start("eski_dostlar")
+
+func _jesse_choice() -> void:
+	var hud = Game.world.hud
+	if Game.quest_id != "eski_dostlar" or Game.quest_step != 2:
+		return
+	hud.dialog("Jesse Holt", "Wade! Dur, vurma! Biz... biz kardeş gibiydik. Silas beni zorladı. Erzağınız sandıkta, hepsi orada. Silas batıya, dağlara kaçtı.", [
+		["Bağışla: \"Git, bir daha karşıma çıkma.\"", func():
+			Game.add_honor(20); Game.flags["jesse"] = "affedildi"
+			_jesse_leave(true)
+			hud.dialog("Jesse Holt", "Bunu unutmayacağım Wade. Asla.", [["Git.", func(): _after_jesse()]])],
+		["Şerife teslim et (+$25)", func():
+			Game.add_honor(10); Game.flags["jesse"] = "teslim"
+			Game.add_money(25)
+			_jesse_leave(false)
+			hud.dialog("Jesse Holt", "Kanun mu... Pekâlâ. Belki de hak ettim.", [["Yürü.", func(): _after_jesse()]])],
+		["İnfaz et", func():
+			Game.add_honor(-25); Game.flags["jesse"] = "olduruldu"
+			Audio.play("gunshot")
+			if jesse and is_instance_valid(jesse):
+				jesse.die()
+			_after_jesse()],
+	])
+
+func _jesse_leave(run: bool) -> void:
+	if jesse and is_instance_valid(jesse):
+		var j = jesse
+		j.state = Bandit.DEAD
+		j.get_node("CollisionShape3D").disabled = true
+		var tw := j.create_tween()
+		tw.tween_property(j, "global_position", j.global_position + j.global_basis.z * (35.0 if run else 3.0), 6.0 if run else 1.0)
+		tw.tween_callback(j.queue_free)
+
+func _after_jesse() -> void:
+	Game.quest_step = 3
+	Game.quest_changed.emit()
+
+func open_chest() -> void:
+	if Game.quest_id == "eski_dostlar" and Game.quest_step == 3:
+		Game.add_money(30)
+		Game.add_item("konserve", 3)
+		Game.add_item("kahve", 2)
+		Game.add_item("mermi", 12)
+		Game.add_item("mektup", 1)
+		Game.add_money(25 if not Game.flags.get("jesse", "") == "teslim" else 0)
+		_advance()
+	elif not Game.flags.get("chest_looted", false) and Game.quest_id == "serbest":
+		Game.notify.emit("Sandık boş", "warn")
+	else:
+		Game.notify.emit("Sandık kilitli. Önce haydutlarla ilgilen.", "warn")
+
+func _ending() -> void:
+	var hud = Game.world.hud
+	var j: String = Game.flags.get("jesse", "")
+	var txt := "Erzakları geri getirdin. "
+	match j:
+		"affedildi": txt += "Jesse'yi bağışladın... Belki de içindeki adam hâlâ yaşıyor."
+		"teslim": txt += "Jesse'yi kanuna teslim ettin. Şerif sözünü tuttu, adın temizlendi."
+		"olduruldu": txt += "Jesse'yi öldürdün. Kardeşin gibiydi Wade... Bu kan kolay temizlenmez."
+	if Game.honor >= 25: txt += "\n\nEzra gülümsüyor: \"Senden umudum vardı.\""
+	elif Game.honor <= -15: txt += "\n\nEzra gözlerini kaçırıyor: \"Silas'a benzemeye başladın.\""
+	hud.dialog("Ezra Bell", txt + "\n\nOkuduğun mektup... Silas batıda, Karlı Tepeler'de yeni bir iş planlıyor. Bu iş bitmedi.", [
+		["Bitmedi.", func():
+			Game.add_honor(5)
+			hud.chapter_end(Game.honor)
+			_set_quest("serbest", 0)],
+	])
