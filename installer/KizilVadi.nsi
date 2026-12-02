@@ -4,7 +4,7 @@
 
 !define APPNAME "Kızıl Vadi"
 !define APPID "KizilVadi"
-!define VERSION "1.0.0"
+!define VERSION "1.1.0"
 !define PUBLISHER "Kızıl Vadi"
 !define SRC "..\build\paket\KizilVadi"  ; launcher + data klasörü
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
@@ -14,8 +14,7 @@ OutFile "..\build\KizilVadi_Kurulum.exe"
 InstallDir "$LOCALAPPDATA\Programs\KizilVadi"
 InstallDirRegKey HKCU "Software\${APPID}" "InstallDir"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
-SetCompressorDictSize 64
+SetCompressor zlib
 BrandingText "${APPNAME} ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1055 "ProductName" "${APPNAME}"
@@ -54,11 +53,9 @@ VIAddVersionKey /LANG=1055 "LegalCopyright" "Kızıl Vadi"
 
 Section "Kızıl Vadi" SecMain
   SectionIn RO
-  ; açıksa kapat
-  nsExec::Exec 'taskkill /F /IM KizilVadiOyun.exe'
-  nsExec::Exec 'taskkill /F /IM KizilVadi.exe'
   SetOutPath "$INSTDIR"
   File "${SRC}/KizilVadi.exe"
+  File "${SRC}/KizilVadi.pck"
   File "${SRC}/OKU_BENI.txt"
   File "${SRC}/CREDITS.md"
   File "icon.ico"
@@ -92,13 +89,12 @@ Section "Kızıl Vadi" SecMain
 SectionEnd
 
 Section "Uninstall"
-  nsExec::Exec 'taskkill /F /IM KizilVadiOyun.exe'
-  nsExec::Exec 'taskkill /F /IM KizilVadi.exe'
   Delete "$DESKTOP\Kızıl Vadi.lnk"
   RMDir /r "$SMPROGRAMS\Kızıl Vadi"
   RMDir /r "$INSTDIR\data"
   RMDir /r "$INSTDIR\assets"
   Delete "$INSTDIR\KizilVadi.exe"
+  Delete "$INSTDIR\KizilVadi.pck"
   Delete "$INSTDIR\OKU_BENI.txt"
   Delete "$INSTDIR\CREDITS.md"
   Delete "$INSTDIR\icon.ico"
