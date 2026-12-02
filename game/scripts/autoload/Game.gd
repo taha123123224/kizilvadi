@@ -51,10 +51,11 @@ var day := 1
 var deer_killed := 0
 var bandits_killed := 0
 
+var _stats_t := 0.0
 var world: Node = null      # World.gd referansı
 var player: Node3D = null
 
-var settings := {"kalite": 2, "fare_hassasiyeti": 0.25, "ses": 0.8, "fov": 70.0}
+var settings := {"kalite": 1, "fare_hassasiyeti": 0.25, "ses": 0.8, "fov": 70.0, "vsync": true}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -174,7 +175,10 @@ func tick_survival(delta: float, ctx: Dictionary) -> void:
 		health = maxf(0.0, health - dmg * delta)
 	elif hunger > 50 and thirst > 50 and warmth > 40 and health < 100:
 		health = minf(100.0, health + 0.25 * delta)
-	stats_changed.emit()
+	_stats_t -= delta
+	if _stats_t <= 0.0:
+		_stats_t = 0.2
+		stats_changed.emit()
 
 # ---------------------------------------------------------------- Kayıt
 func save_game() -> bool:
@@ -225,4 +229,5 @@ func load_settings() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_PATH))
 		if typeof(d) == TYPE_DICTIONARY:
 			for k in d: settings[k] = d[k]
-	AudioServer.set_bus_volume_db(0, linear_to_db(float(settings.ses)))
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.ses), 0.0001)))
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(settings.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)

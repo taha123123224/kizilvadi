@@ -4,7 +4,6 @@ extends RefCounted
 ## İnsan: Soldier.glb (Mixamo animasyonlu: Idle/Walk/Run) + kovboy şapkası.
 ## At/Geyik: Horse.glb (galop animasyonlu).
 
-const HUMAN := "res://assets/models/Soldier.glb"
 const HORSE := "res://assets/models/Horse.glb"
 ## Poly Haven veya kendi modelini koymak istersen bu yolları değiştir.
 
@@ -48,26 +47,87 @@ static func find_anim(n: Node) -> AnimationPlayer:
 	var a := n.find_children("*", "AnimationPlayer", true, false)
 	return a[0] if a.size() > 0 else null
 
-## İnsan karakteri: dönen Node3D (ön yüz -Z), AnimationPlayer meta olarak saklanır.
-static func human(cloth: Color, hat: Color = Color(0.25, 0.17, 0.1), with_hat := true) -> Node3D:
+## İnsan karakteri (MakeHuman CC0 gövde + Quaternius UAL CC0 animasyonları).
+## Dönen Node3D (ön yüz -Z), AnimationPlayer "anim" meta'sında saklanır.
+const HUMAN_MALE := "res://assets/characters/human_male.glb"
+const HUMAN_FEMALE := "res://assets/characters/human_female.glb"
+const UAL := "res://assets/characters/ual_anims.glb"
+## Oyun içi isim -> UAL klibi
+const ANIM := {"Idle": "Idle", "Walk": "Walk", "Run": "Jog_Fwd", "Sprint": "Sprint", "Crouch": "Crouch_Fwd"}
+static var _lib_cache := {}
+
+static func _ual_library(skel_path: String) -> AnimationLibrary:
+	if _lib_cache.has(skel_path):
+		return _lib_cache[skel_path]
+	var lib := AnimationLibrary.new()
+	var src: Node = (load(UAL) as PackedScene).instantiate()
+	var ap := find_anim(src)
+	if ap:
+		for lib_name in ap.get_animation_library_list():
+			var srclib := ap.get_animation_library(lib_name)
+			for an in srclib.get_animation_list():
+				var a: Animation = srclib.get_animation(an).duplicate(true)
+				for ti in range(a.get_track_count() - 1, -1, -1):
+					var tp := a.track_get_path(ti)
+					var bone := tp.get_concatenated_subnames()
+					var tt := a.track_get_type(ti)
+					# kemik uzunlukları farklı olabilir: sadece pelvis konumu ve tüm dönüşler aktarılır
+					if tt == Animation.TYPE_SCALE_3D or (tt == Animation.TYPE_POSITION_3D and bone != "pelvis"):
+						a.remove_track(ti)
+						continue
+					a.track_set_path(ti, NodePath(skel_path + ":" + bone))
+				a.loop_mode = Animation.LOOP_LINEAR
+				lib.add_animation(an, a)
+	src.free()
+	_lib_cache[skel_path] = lib
+	return lib
+
+static func human(cloth: Color, hat: Color = Color(0.25, 0.17, 0.1), with_hat := true, female := false) -> Node3D:
 	var root := Node3D.new()
-	var ps: PackedScene = load(HUMAN)
+	var ps: PackedScene = load(HUMAN_FEMALE if female else HUMAN_MALE)
 	var m: Node3D = ps.instantiate()
 	root.add_child(m)
-	m.rotation.y = PI    # Mixamo +Z'ye bakar, Godot ileri yönü -Z
-	fit(m, 1.8)
-	tint(m, cloth)
+	m.rotation.y = PI    # glTF karakter +Z'ye bakar, Godot ileri yönü -Z
+	fit(m, 1.68 if female else 1.8)
+	tint_garments(m, cloth)
+	var sk_list := m.find_children("*", "Skeleton3D", true, false)
 	var ap := find_anim(m)
-	if ap:
-		for a in ["Idle", "Walk", "Run"]:
-			if ap.has_animation(a):
-				ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
-		if ap.has_animation("Idle"):
-			ap.play("Idle")
+	if ap == null:
+		ap = AnimationPlayer.new()
+		m.add_child(ap)
+	if sk_list.size() > 0:
+		var skel_path := String(ap.get_node(ap.root_node).get_path_to(sk_list[0]))
+		if ap.has_animation_library("ual"):
+			ap.remove_animation_library("ual")
+		ap.add_animation_library("ual", _ual_library(skel_path))
+		ap.play("ual/Idle")
+		ap.seek(randf() * 2.0, true)
 	root.set_meta("anim", ap)
 	if with_hat:
 		_attach_hat(m, hat)
 	return root
+
+## Sadece kıyafet malzemelerini boyar (ten rengi değişmez)
+static func tint_garments(model: Node3D, c: Color) -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_inst := mi as MeshInstance3D
+		var is_garment := String(mesh_inst.name).to_lower().contains("garment")
+		if not is_garment: continue
+		for i in mesh_inst.mesh.get_surface_count():
+			var base := mesh_inst.get_active_material(i)
+			var sm := ShaderMaterial.new()
+			sm.shader = _garment_shader()
+			var tex: Texture2D = (base as BaseMaterial3D).albedo_texture if base is BaseMaterial3D else null
+			sm.set_shader_parameter("albedo_tex", tex)
+			sm.set_shader_parameter("has_tex", tex != null)
+			sm.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+			mesh_inst.set_surface_override_material(i, sm)
+
+static var _gs: Shader
+static func _garment_shader() -> Shader:
+	if _gs == null:
+		_gs = load("res://shaders/garment.gdshader")
+	return _gs
 
 static func _attach_hat(model: Node3D, col: Color) -> void:
 	var sk_list := model.find_children("*", "Skeleton3D", true, false)
@@ -125,10 +185,12 @@ static func horse(col := Color(0.55, 0.38, 0.25), height := 1.75) -> Node3D:
 	root.set_meta("model", m)
 	return root
 
-static func play(rig: Node3D, anim_name: String, speed := 1.0, blend := 0.2) -> void:
+static func play(rig: Node3D, anim_name: String, speed := 1.0, blend := 0.25) -> void:
 	var ap: AnimationPlayer = rig.get_meta("anim") if rig.has_meta("anim") else null
 	if ap == null:
 		return
+	if ANIM.has(anim_name) and ap.has_animation("ual/" + ANIM[anim_name]):
+		anim_name = "ual/" + ANIM[anim_name]
 	if ap.has_animation(anim_name):
 		if ap.current_animation != anim_name:
 			ap.play(anim_name, blend)

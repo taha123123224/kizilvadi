@@ -68,14 +68,37 @@ func _clump_mesh() -> ArrayMesh:
 				st.add_vertex(quad[k][0])
 	return st.commit()
 
+var _task := -1
+var _buf := PackedFloat32Array()
+var _buf_count := 0
+
+## Arka planda (WorkerThreadPool) konum hesaplar; ana iş parçacığı takılmaz.
 func update_around(pos: Vector3) -> void:
 	var c := Vector2(pos.x, pos.z)
 	_mat.set_shader_parameter("player_pos", pos)
+	if _task != -1:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		multimesh.buffer = _buf
+		multimesh.visible_instance_count = _buf_count
 	if c.distance_to(_center) < 8.0:
 		return
+	var first := _center.x > 1e8
 	_center = c
-	var n := 0
+	if first:
+		_compute(c)
+		multimesh.buffer = _buf
+		multimesh.visible_instance_count = _buf_count
+	else:
+		_task = WorkerThreadPool.add_task(_compute.bind(c), false, "grass")
+
+func _compute(c: Vector2) -> void:
 	var maxn := multimesh.instance_count
+	var buf := PackedFloat32Array()
+	buf.resize(maxn * 16)
+	var n := 0
 	var r2 := radius * radius
 	var gx0 := floori((c.x - radius) / cell)
 	var gx1 := ceili((c.x + radius) / cell)
@@ -98,12 +121,21 @@ func update_around(pos: Vector3) -> void:
 			if terrain.river_distance(x, z) < 9.0 and y < terrain.water_level(z) + 0.2: continue
 			var s := 0.75 + _fr(hsh * 3 + 1) * 0.7
 			var basis := Basis(Vector3.UP, _fr(hsh * 5 + 2) * TAU).scaled(Vector3(s, s * (0.8 + b.a * 0.4), s))
-			multimesh.set_instance_transform(n, Transform3D(basis, Vector3(x, y - 0.03, z)))
 			var dry := _fr(hsh * 11 + 9)
 			var tint := Color(1.0, 1.0, 1.0).lerp(Color(0.78, 0.92, 0.62), b.a).lerp(Color(1.12, 0.98, 0.78), dry * 0.6)
-			multimesh.set_instance_custom_data(n, tint)
+			var o := n * 16
+			buf[o] = basis.x.x; buf[o + 1] = basis.y.x; buf[o + 2] = basis.z.x; buf[o + 3] = x
+			buf[o + 4] = basis.x.y; buf[o + 5] = basis.y.y; buf[o + 6] = basis.z.y; buf[o + 7] = y - 0.03
+			buf[o + 8] = basis.x.z; buf[o + 9] = basis.y.z; buf[o + 10] = basis.z.z; buf[o + 11] = z
+			buf[o + 12] = tint.r; buf[o + 13] = tint.g; buf[o + 14] = tint.b; buf[o + 15] = 1.0
 			n += 1
-	multimesh.visible_instance_count = n
+	_buf = buf
+	_buf_count = n
+
+func _exit_tree() -> void:
+	if _task != -1:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
 
 static func _hash(x: int, z: int) -> int:
 	var h := x * 374761393 + z * 668265263

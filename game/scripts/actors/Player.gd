@@ -26,6 +26,10 @@ var _reload_t := 0.0
 var _current_interact: Interact = null
 var _dead := false
 var _cam_shake := 0.0
+var crouching := false
+var aim_mod: AimArm
+var revolver: Node3D
+var _interact_t := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -37,8 +41,9 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = 0.9
 	add_child(cs)
-	rig = Rig.human(Color(0.78, 0.62, 0.48), Color(0.22, 0.15, 0.09))
+	rig = Rig.human(Color(0.56, 0.4, 0.27), Color(0.22, 0.15, 0.09))
 	add_child(rig)
+	_setup_weapon()
 	cam_yaw = Node3D.new()
 	cam_yaw.position = Vector3(0, 1.62, 0)
 	add_child(cam_yaw)
@@ -83,6 +88,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if horse:
 			Audio.play("whistle", -4.0)
 			horse.call_to(self)
+	elif e.is_action_pressed("crouch") and not mounted:
+		crouching = not crouching
 	elif e.is_action_pressed("reload"):
 		_start_reload()
 	elif e.is_action_pressed("slot1"): _quick_use(["pismis_et", "kuru_et", "konserve", "cig_et"])
@@ -119,8 +126,10 @@ func _physics_process(delta: float) -> void:
 		return
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw)
 	var sprinting := Input.is_action_pressed("sprint") and Game.stamina > 3.0 and input.length() > 0.1 and not aiming
+	if sprinting: crouching = false
 	var speed := JOG
 	if Input.is_action_pressed("walk") or aiming: speed = WALK
+	if crouching: speed = 1.7
 	if sprinting: speed = SPRINT
 	var in_water: bool = Game.world.terrain.is_in_water(global_position)
 	if in_water: speed *= 0.55
@@ -148,12 +157,17 @@ func _physics_process(delta: float) -> void:
 		rig.rotation.y = lerp_angle(rig.rotation.y, yaw, 14.0 * delta)
 	elif flat > 0.3:
 		rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-hv.x, -hv.z), 10.0 * delta)
-	if flat < 0.25:
+	if crouching:
+		Rig.play(rig, "Crouch", maxf(flat / 1.7, 0.0) if flat > 0.2 else 0.0)
+	elif flat < 0.25:
 		Rig.play(rig, "Idle")
 	elif flat < 3.0:
-		Rig.play(rig, "Walk", flat / 2.0)
+		Rig.play(rig, "Walk", flat / 1.8)
+	elif flat < 5.8:
+		Rig.play(rig, "Run", flat / 4.4)
 	else:
-		Rig.play(rig, "Run", flat / 5.4)
+		Rig.play(rig, "Sprint", flat / 7.0)
+	_update_aim(delta)
 	# ayak sesleri
 	if is_on_floor() and flat > 0.5:
 		_step_t -= delta * flat
@@ -191,10 +205,12 @@ func _update_camera(delta: float) -> void:
 	var target_len := 3.4
 	var target_fov := float(Game.settings.fov)
 	var target_x := 0.55
+	if crouching:
+		cam_yaw.position.y = lerpf(cam_yaw.position.y, 1.15, 6.0 * delta)
 	if mounted:
 		target_len = 5.2; target_x = 0.0
 		cam_yaw.position.y = lerpf(cam_yaw.position.y, 2.4, 4.0 * delta)
-	else:
+	elif not crouching:
 		cam_yaw.position.y = lerpf(cam_yaw.position.y, 1.62, 6.0 * delta)
 	if aiming:
 		target_len = 1.5; target_fov *= 0.62; target_x = 0.62
@@ -306,6 +322,10 @@ func dismount() -> void:
 
 # ------------------------------------------------------------------ Etkileşim
 func _update_interact() -> void:
+	_interact_t -= get_physics_process_delta_time()
+	if _interact_t > 0.0:
+		return
+	_interact_t = 0.12
 	var best: Interact = null
 	var bd := 1e9
 	for n in get_tree().get_nodes_in_group("interactable"):
@@ -315,6 +335,9 @@ func _update_interact() -> void:
 		if d < it.radius and d < bd:
 			bd = d; best = it
 	_current_interact = best
+	_show_prompt(best)
+
+func _show_prompt(best: Interact) -> void:
 	var txt := ""
 	if mounted:
 		txt = "E: Attan in"
@@ -322,6 +345,55 @@ func _update_interact() -> void:
 		txt = "E: " + best.get_prompt()
 	elif Game.world.near_water(global_position):
 		txt = "E: Su iç / Matarayı doldur"
-		if Input.is_action_just_pressed("interact") and not Game.ui_open:
-			Game.world.drink_water()
 	Game.world.hud.set_prompt(txt)
+
+func _input(e: InputEvent) -> void:
+	if e.is_action_pressed("interact") and Game.playing and not Game.ui_open and not mounted and _current_interact == null and Game.world.near_water(global_position):
+		Game.world.drink_water()
+
+# ------------------------------------------------------------------ Revolver ve nişan pozu
+func _setup_weapon() -> void:
+	var sk_list := rig.find_children("*", "Skeleton3D", true, false)
+	if sk_list.is_empty(): return
+	var sk: Skeleton3D = sk_list[0]
+	aim_mod = AimArm.new()
+	sk.add_child(aim_mod)
+	var hb := sk.find_bone("hand_r")
+	if hb < 0: return
+	var att := BoneAttachment3D.new()
+	att.bone_idx = hb
+	sk.add_child(att)
+	revolver = _make_revolver()
+	att.add_child(revolver)
+	var model: Node3D = rig.get_child(0)
+	var inv := 1.0 / maxf(model.scale.x, 0.0001)
+	revolver.scale = Vector3.ONE * inv
+	revolver.position = Vector3(0.0, 0.09, 0.03) * inv
+	revolver.rotation = Vector3(-PI / 2.0, 0, 0)
+	revolver.visible = false
+
+func _make_revolver() -> Node3D:
+	var g := Node3D.new()
+	var steel := Fallback.mat(Color(0.22, 0.22, 0.24), 0.35)
+	steel.metallic = 0.85
+	var wood := Fallback.mat(Color(0.35, 0.2, 0.1), 0.6)
+	var parts := [
+		[Vector3(0.026, 0.026, 0.2), Vector3(0, 0.03, -0.12), steel],   # namlu
+		[Vector3(0.045, 0.05, 0.05), Vector3(0, 0.025, -0.01), steel],  # tambur
+		[Vector3(0.03, 0.05, 0.08), Vector3(0, 0.03, 0.03), steel],     # gövde
+		[Vector3(0.032, 0.1, 0.045), Vector3(0, -0.035, 0.07), wood],   # kabza
+	]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var b := BoxMesh.new(); b.size = p[0]
+		mi.mesh = b; mi.material_override = p[2]; mi.position = p[1]
+		g.add_child(mi)
+	return g
+
+func _update_aim(delta: float) -> void:
+	if aim_mod == null: return
+	var target := 1.0 if (aiming and not mounted) else 0.0
+	aim_mod.amount = move_toward(aim_mod.amount, target, delta * 6.0)
+	aim_mod.aim_dir = -cam.global_basis.z
+	if revolver:
+		revolver.visible = aim_mod.amount > 0.05 or _shoot_cd > 0.0

@@ -59,10 +59,31 @@ func _advance() -> void:
 	Game.quest_step += 1
 	Game.quest_changed.emit()
 	Audio.play("pickup", -6.0, 0.8)
+	_quest_tip()
+
+func _start_tip() -> void:
+	_quest_tip()
+
+## Göreve göre öğretici ipucu
+func _quest_tip() -> void:
+	var hud = Game.world.hud
+	var k := HUD.key
+	match [Game.quest_id, Game.quest_step]:
+		["uyanis", 1]: hud.tip("%s ile heybeni aç, Bandaj'a tıkla ve Kullan'a bas. Kısayol: %s" % [k.call("Tab"), k.call("3")], "q_bandage")
+		["ates", 0]: hud.tip("Kampın çevresindeki kuru dalların yanına git ve %s ile topla. Pusuladaki ok en yakınını gösterir." % k.call("E"), "q_wood")
+		["ates", 1]: hud.tip("Kamp ateşinin başına geç ve %s ile yak (1 odun + 1 kibrit)." % k.call("E"), "q_fire")
+		["ates", 2]: hud.tip("Ateşin yanında vücut ısın dolar. Ateşte et pişirebilir, uyuyabilir ve oyunu kaydedebilirsin.", "q_fire2")
+		["av", 0]: hud.tip("%s nişan al, %s ateş et, %s doldur. %s ile çömelirsen geyikler seni geç fark eder." % [k.call("Sağ tık"), k.call("Sol tık"), k.call("R"), k.call("C")], "q_hunt")
+		["av", 1]: hud.tip("Avının yanına git ve %s ile postunu yüz. Et ve post heybene girer." % k.call("E"), "q_skin")
+		["av", 2]: hud.tip("Kampa dön, ateşte %s ile 'Et pişir'i seç. Pişmiş et çok daha besleyicidir." % k.call("E"), "q_cook")
+		["kasaba", 0]: hud.tip("%s ile atını çağır, %s ile bin. %s ile dörtnala koşar. %s ile haritayı aç." % [k.call("H"), k.call("E"), k.call("Shift"), k.call("M")], "q_horse")
+		["kasaba", 1]: hud.tip("Genel Mağaza'nın önündeki Pearson ile konuş: postu sat, Doktor Toniği al.", "q_shop")
+		["eski_dostlar", 0]: hud.tip("Kızıl Kanyon doğuda. Haydutlar seni görünce ateş açar: siper al, nişan alıp vur.", "q_bandits")
 
 func _start(qid: String) -> void:
 	_set_quest(qid, 0)
 	Game.world.hud.banner("YENİ GÖREV", QUESTS[qid].ad)
+	_quest_tip()
 
 func _bandits_left() -> int:
 	var n := 0

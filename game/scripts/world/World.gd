@@ -70,6 +70,7 @@ func _build() -> void:
 	await _step("Karakterler", 0.88)
 	_spawn_people()
 	_spawn_bandits()
+	_spawn_townsfolk()
 	for i in 12:
 		_spawn_animal(true)
 	_spawn_birds()
@@ -97,6 +98,11 @@ func _build() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/launcher_bg.png")
 		get_tree().quit()
+	if OS.get_cmdline_user_args().has("--uitest"):
+		add_child(load("res://tools/UITest.gd").new())
+	if OS.get_cmdline_user_args().has("--chartest"):
+		get_tree().change_scene_to_file.call_deferred("res://tools/CharTest.tscn")
+		return
 	if OS.get_cmdline_user_args().has("--horse"):
 		add_child(load("res://tools/HorseShot.gd").new())
 	if OS.get_cmdline_user_args().has("--test"):
@@ -204,7 +210,19 @@ func start_new_game() -> void:
 	Game.money = 6
 	Game.emit_all()
 	_begin_play()
+	Game.ui_open = true
+	await hud.play_intro([
+		["Arizona Bölgesi, 1899", "Demiryolu batıya ilerliyor. Kanun ise hep bir adım geride."],
+		["Silas Crane Çetesi", "Blackwater hattındaki tren soygunu kanla bitti. Çete dağıldı, herkes kendi derdine düştü."],
+		["Wade Callahan", "Üç gündür ateşler içinde yatıyor. Yaşlı Ezra Bell onu ölümden döndürdü."],
+		["", "Şimdi tek bir soru var: Hayatta kalmak için neye dönüşeceksin?"],
+	])
+	Game.ui_open = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.banner("BÖLÜM 1", "Kül ve Toz")
+	await get_tree().create_timer(4.5).timeout
+	hud.tip("Hareket: %s   •   Koş: %s   •   Etrafına bak: Fare" % [HUD.key("W A S D"), HUD.key("Shift")], "move")
+	hud.tip("Ezra'nın yanına git ve %s ile konuş. Hedefin pusuladaki turuncu ok." % HUD.key("E"), "talk")
 
 func continue_game() -> void:
 	_begin_play()
@@ -240,6 +258,7 @@ func _process(delta: float) -> void:
 	_last_hour = t
 	locations.set_night(is_night() or t < 6.8 or t > 18.8)
 	Story.tick(delta)
+	_check_survival_tips()
 	_animal_t -= delta
 	if _animal_t <= 0.0:
 		_animal_t = 5.0
@@ -257,13 +276,13 @@ func _spawn_people() -> void:
 	add_child(horse)
 	horse.global_position = sp.horse_camp + Vector3(0, 0.3, 0)
 	player.horse = horse
-	_npc("ezra", "Ezra Bell", Color(0.7, 0.65, 0.6), Color(0.3, 0.28, 0.25), sp.ezra, PI * 0.8)
-	_npc("lottie", "Lottie Hale", Color(0.95, 0.75, 0.7), Color(0.4, 0.2, 0.15), sp.lottie, 1.2, false)
-	_npc("sheriff", "Şerif Amos Reed", Color(0.55, 0.5, 0.45), Color(0.15, 0.12, 0.1), sp.sheriff, 0.0)
-	_npc("store", "Mağazacı Pearson", Color(0.85, 0.85, 0.85), Color(0.3, 0.3, 0.3), sp.store_door, PI, false)
-	_npc("doctor", "Doktor Harlow", Color(0.5, 0.5, 0.6), Color(0.1, 0.1, 0.1), sp.doctor_door, 0.0)
-	_npc("bartender", "Barmen Gus", Color(0.9, 0.8, 0.7), Color(0.2, 0.2, 0.2), sp.saloon_door, PI, false)
-	_npc("stranger", "Gizemli Yabancı", Color(0.3, 0.3, 0.32), Color(0.05, 0.05, 0.05), sp.stranger, PI)
+	_npc("ezra", "Ezra Bell", Color(0.48, 0.44, 0.38), Color(0.3, 0.28, 0.25), sp.ezra, PI * 0.8)
+	_npc("lottie", "Lottie Hale", Color(0.62, 0.3, 0.26), Color(0.4, 0.2, 0.15), sp.lottie, 1.2, false, true)
+	_npc("sheriff", "Şerif Amos Reed", Color(0.36, 0.33, 0.3), Color(0.15, 0.12, 0.1), sp.sheriff, 0.0)
+	_npc("store", "Mağazacı Pearson", Color(0.7, 0.66, 0.58), Color(0.3, 0.3, 0.3), sp.store_door, PI, false)
+	_npc("doctor", "Doktor Harlow", Color(0.25, 0.25, 0.28), Color(0.1, 0.1, 0.1), sp.doctor_door, 0.0)
+	_npc("bartender", "Barmen Gus", Color(0.75, 0.7, 0.62), Color(0.2, 0.2, 0.2), sp.saloon_door, PI, false)
+	_npc("stranger", "Gizemli Yabancı", Color(0.18, 0.18, 0.2), Color(0.05, 0.05, 0.05), sp.stranger, PI)
 	# haydut sandığı
 	var chest := Interact.make(self, sp.bandit_chest + Vector3(0, 0.5, 0), "Sandığı aç", func(): Story.open_chest(), 2.5)
 	chest.name = "BanditChest"
@@ -276,10 +295,10 @@ func _spawn_people() -> void:
 			Game.notify.emit("Sandık boş", "warn"), 2.5)
 	loot.name = "RanchLoot"
 
-func _npc(id: String, nm: String, cloth: Color, hat: Color, pos: Vector3, yaw: float, with_hat := true) -> NPC:
+func _npc(id: String, nm: String, cloth: Color, hat: Color, pos: Vector3, yaw: float, with_hat := true, female := false) -> NPC:
 	var n := NPC.new()
 	n.setup(id, nm, cloth, hat, pos, yaw)
-	n.set_look(cloth, hat, with_hat)
+	n.set_look(cloth, hat, with_hat, female)
 	add_child(n)
 	return n
 
@@ -466,3 +485,57 @@ func spawn_impact(pos: Vector3, normal: Vector3) -> void:
 	p.global_position = pos
 	p.emitting = true
 	get_tree().create_timer(1.5).timeout.connect(p.queue_free)
+
+# ------------------------------------------------------------------ Hayatta kalma ipuçları
+var _tip_t := 0.0
+func _check_survival_tips() -> void:
+	_tip_t -= get_process_delta_time()
+	if _tip_t > 0.0: return
+	_tip_t = 2.0
+	if Game.hunger < 30.0:
+		hud.tip("Açlık azalıyor: %s ile heybeni aç ve bir şey ye ya da %s." % [HUD.key("Tab"), HUD.key("1")], "hunger")
+	if Game.thirst < 30.0:
+		hud.tip("Susadın: nehir kenarında %s ile su iç, matarayı doldur. Matarayı %s ile kullan." % [HUD.key("E"), HUD.key("2")], "thirst")
+	if Game.warmth < 35.0:
+		hud.tip("Üşüyorsun! Kamp ateşine yaklaş ya da kasabada bir çatı altına gir.", "cold")
+	if Game.health < 35.0:
+		hud.tip("Sağlığın düşük: Bandaj ya da Tonik kullan (%s)." % HUD.key("3"), "health")
+
+# ------------------------------------------------------------------ Kasaba hayatı
+func _spawn_townsfolk() -> void:
+	var c: Vector3 = locations.spots["town"]
+	var rng := RandomNumberGenerator.new(); rng.seed = 77
+	var cloths := [Color(0.55, 0.45, 0.35), Color(0.4, 0.42, 0.5), Color(0.6, 0.35, 0.3), Color(0.45, 0.5, 0.38), Color(0.7, 0.62, 0.5), Color(0.35, 0.3, 0.28)]
+	for i in 7:
+		var female := i % 3 == 1
+		var rig := Rig.human(cloths[i % cloths.size()], Color(0.18 + rng.randf() * 0.2, 0.12, 0.08), not female, female)
+		var w := Node3D.new()
+		w.name = "Townsfolk%d" % i
+		add_child(w)
+		w.add_child(rig)
+		var lane := rng.randf_range(-6.5, 6.5)
+		var a := Vector3(c.x - 60 + rng.randf() * 20, 0, c.z + lane)
+		var b := Vector3(c.x + 40 + rng.randf() * 20, 0, c.z + lane + rng.randf_range(-1.5, 1.5))
+		var spd := rng.randf_range(1.1, 1.5)
+		var t0 := rng.randf()
+		Rig.play(rig, "Walk", spd / 1.4)
+		var dur := a.distance_to(b) / spd
+		var tw := w.create_tween().set_loops()
+		var walk := func(from: Vector3, to: Vector3):
+			return func(f: float):
+				var p := from.lerp(to, f)
+				w.global_position = Vector3(p.x, terrain.height_at(p.x, p.z), p.z)
+				w.rotation.y = atan2(-(to.x - from.x), -(to.z - from.z))
+		tw.tween_method(walk.call(a, b), t0, 1.0, dur * (1.0 - t0))
+		tw.tween_method(walk.call(b, a), 0.0, 1.0, dur)
+		tw.tween_method(walk.call(a, b), 0.0, t0, dur * t0)
+	# bağlı atlar
+	for i in 3:
+		var h := Rig.horse([Color(0.45, 0.3, 0.2), Color(0.2, 0.18, 0.16), Color(0.75, 0.68, 0.6)][i], 1.7)
+		add_child(h)
+		var px := c.x - 45 + i * 36.0
+		var pz := c.z + (6.0 if i % 2 == 0 else -6.0) + (1.6 if i % 2 == 0 else -1.6)
+		h.global_position = Vector3(px, terrain.height_at(px, pz), pz)
+		h.rotation.y = PI / 2.0
+		var ap: AnimationPlayer = h.get_meta("anim")
+		if ap: ap.speed_scale = 0.0

@@ -5,6 +5,9 @@ extends Node
 var shots := []
 func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
+	while Game.world.hud.intro_layer.visible:
+		Game.world.hud._intro_skip = true
+		await get_tree().create_timer(0.5).timeout
 	var w = Game.world
 	var p: Player = Game.player
 	print("[Test] oyuncu: ", p.global_position, " zemin: ", w.terrain.height_at(p.global_position.x, p.global_position.z))
@@ -76,7 +79,7 @@ func _ready() -> void:
 	Game.add_money(20)
 	Game.add_item("tonik", 0)
 	Story.on_event("bought", {"id": "tonik"})
-	w.hud.shop_panel.visible = false; w.hud._close_ui()
+	w.hud.close_shop()
 	Story.talk("sheriff"); await _wait(0.3); _choose(0); await _wait(0.3); _choose(0)
 	print("[Test] görev: ", Game.quest_id, " ", Game.quest_step, " onur=", Game.honor)
 	# haydutlar

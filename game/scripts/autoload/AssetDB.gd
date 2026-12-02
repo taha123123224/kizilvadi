@@ -16,11 +16,12 @@ const TEXTURES := {
 	"desert": {"ph": ["red_laterite_soil_stones", "red_dirt_mud_01"], "fb": ["desert_alb.png", "ground_nrm.png", "ground_rgh.png"], "tint": Color(1, 1, 1)},
 	"gravel": {"ph": ["dry_riverbed_rock", "gravel_road"], "fb": ["gravel_alb.png", "ground_nrm.png", "ground_rgh.png"], "tint": Color(1, 1, 1)},
 	"road":   {"ph": ["gravel_road", "dirt_floor"], "fb": ["dirt_alb.png", "ground_nrm.png", "ground_rgh.png"], "tint": Color(0.9, 0.85, 0.8)},
-	"planks": {"ph": ["brown_planks_07", "old_planks_02"], "fb": [], "tint": Color(0.55, 0.38, 0.24)},
-	"planks_dark": {"ph": ["dark_planks", "brown_planks_09"], "fb": [], "tint": Color(0.36, 0.25, 0.17)},
-	"siding": {"ph": ["raw_plank_wall", "planks_brown_10"], "fb": [], "tint": Color(0.8, 0.62, 0.44)},
-	"roof":   {"ph": ["roof_planks", "brown_planks_08"], "fb": [], "tint": Color(0.33, 0.27, 0.22)},
-	"floor":  {"ph": ["old_wood_floor", "plank_flooring_03"], "fb": [], "tint": Color(0.5, 0.36, 0.24)},
+	"planks": {"ph": ["brown_planks_07", "old_planks_02"], "fb": ["planks_alb.png", "planks_nrm.png", "planks_rgh.png"], "tint": Color(1, 1, 1)},
+	"planks_dark": {"ph": ["dark_planks", "brown_planks_09"], "fb": ["planks_alb.png", "planks_nrm.png", "planks_rgh.png"], "tint": Color(0.62, 0.55, 0.5)},
+	"siding": {"ph": ["raw_plank_wall", "planks_brown_10"], "fb": ["siding_alb.png", "planks_nrm.png", "planks_rgh.png"], "tint": Color(1, 1, 1)},
+	"roof":   {"ph": ["roof_planks", "brown_planks_08"], "fb": ["planks_alb.png", "planks_nrm.png", "planks_rgh.png"], "tint": Color(0.6, 0.55, 0.52)},
+	"floor":  {"ph": ["old_wood_floor", "plank_flooring_03"], "fb": ["planks_alb.png", "planks_nrm.png", "planks_rgh.png"], "tint": Color(0.85, 0.8, 0.75)},
+	"canvas": {"ph": [], "fb": ["canvas_alb.png", "flat_nrm.png", "rough_high.png"], "tint": Color(1, 1, 1)},
 }
 
 ## Model grupları (tamamı Poly Haven CC0)

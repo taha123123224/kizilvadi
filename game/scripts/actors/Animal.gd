@@ -66,6 +66,7 @@ func _physics_process(delta: float) -> void:
 	if p and state != FLEE:
 		var d := global_position.distance_to(p.global_position)
 		var spook := 14.0 if p.velocity.length() < 3.0 else 30.0
+		if p.get("crouching"): spook = 7.0
 		if p.mounted: spook = 38.0
 		if d < spook:
 			startle(p.global_position)

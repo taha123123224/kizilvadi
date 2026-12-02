@@ -1,4 +1,9 @@
-- İlk sürüm: Bölüm 1 — Kül ve Toz
-- Launcher: otomatik güncelleme ve Poly Haven asset indirme
-- 5 görev, seçimli diyaloglar, onur sistemi
-- Avcılık, at, kamp ateşi, dinamik hava durumu
+- Yeni gerçekçi karakterler (MakeHuman) ve gerçek animasyonlar: bekleme, yürüme, koşu, sprint, çömelme
+- Nişan alınca karakter revolveri kaldırıp hedefe uzatıyor
+- Western kıyafetler; kasabada dolaşan insanlar ve bağlı atlar
+- Yeni ana menü, Kontroller ve Jenerik sayfaları
+- Tab (envanter) ve Esc (menü) ekrandan taşma hatası düzeltildi; arayüz her çözünürlüğe uyum sağlıyor
+- Simgeli heybe ve dükkân
+- Oyun girişi (hikâye tanıtımı) ve adım adım öğretici ipuçları
+- Kasma azaltıldı: çimenler arka planda hesaplanıyor, gereksiz işlemler seyreltildi
+- Arazi dokuları 2K kaliteye çıkarıldı; ahşap binalar ve çadırlar için yeni dokular

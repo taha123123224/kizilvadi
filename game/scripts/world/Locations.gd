@@ -135,9 +135,9 @@ func _build_camp() -> void:
 	camp_fire.build(false)
 	world.campfires.append(camp_fire)
 	# çadırlar
-	_tent(c + Vector3(-7, 0, -4), 0.6, Color(0.78, 0.72, 0.6))
-	_tent(c + Vector3(6, 0, -6), -0.5, Color(0.7, 0.66, 0.55))
-	_tent(c + Vector3(-2, 0, 8), 3.0, Color(0.62, 0.58, 0.5))
+	_tent(c + Vector3(-12, 0, -7), 0.6, Color(0.78, 0.72, 0.6))
+	_tent(c + Vector3(9, 0, -10), -0.5, Color(0.7, 0.66, 0.55))
+	_tent(c + Vector3(-4, 0, 13), 3.0, Color(0.62, 0.58, 0.5))
 	_wagon(c + Vector3(10, 0, 5), 2.2)
 	for p in [[Vector3(3, 0, 3), "wooden_crate_02"], [Vector3(3.8, 0, 3.4), "wooden_barrels_01"], [Vector3(-4, 0, 2.5), "wooden_stool_01"],
 			[Vector3(2.5, 0, -2.8), "wooden_stool_02"], [Vector3(-8.5, 0, 0), "wooden_bucket_01"], [Vector3(9, 0, -1), "wooden_axe"],
@@ -181,7 +181,8 @@ func _tent(pos: Vector3, rot: float, col: Color) -> void:
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var m := AssetDB.color_material(col, 0.95)
+	var m: StandardMaterial3D = AssetDB.material("canvas", Vector3(0.6, 0.6, 0.6)).duplicate()
+	m.albedo_color = col * 0.85
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
 	root.add_child(mi)

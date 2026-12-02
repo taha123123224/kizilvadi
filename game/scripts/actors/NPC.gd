@@ -36,8 +36,8 @@ func _ready() -> void:
 	add_child(l)
 	interact = Interact.make(self, global_position + Vector3(0, 1.0, 0), "Konuş: " + display_name, func(): Story.talk(npc_id), 2.8)
 
-func set_look(cloth: Color, hat: Color, with_hat := true) -> void:
-	rig = Rig.human(cloth, hat, with_hat)
+func set_look(cloth: Color, hat: Color, with_hat := true, female := false) -> void:
+	rig = Rig.human(cloth, hat, with_hat, female)
 	add_child(rig)
 
 func _physics_process(delta: float) -> void:

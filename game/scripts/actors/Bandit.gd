@@ -22,7 +22,7 @@ func _ready() -> void:
 	var cap := CapsuleShape3D.new(); cap.radius = 0.35; cap.height = 1.8
 	cs.shape = cap; cs.position.y = 0.9
 	add_child(cs)
-	rig = Rig.human(Color(0.42, 0.36, 0.34) if not is_leader else Color(0.6, 0.45, 0.4), Color(0.08, 0.07, 0.06))
+	rig = Rig.human(Color(0.3, 0.27, 0.25) if not is_leader else Color(0.5, 0.34, 0.24), Color(0.08, 0.07, 0.06))
 	add_child(rig)
 	muzzle = OmniLight3D.new()
 	muzzle.light_color = Color(1, 0.7, 0.35); muzzle.omni_range = 6.0; muzzle.light_energy = 0.0

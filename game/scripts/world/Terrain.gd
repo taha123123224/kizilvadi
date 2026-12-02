@@ -183,6 +183,7 @@ func _build_material() -> void:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
 	var albs: Array[Image] = []; var nrms: Array[Image] = []; var rghs: Array[Image] = []
+	TEX_RES = 2048 if (AssetDB.ph_texture_count >= 4 and int(Game.settings.kalite) >= 1) else 1024
 	var tints := PackedVector3Array()
 	for slot in LAYERS:
 		var t := AssetDB.tex_set(slot)
@@ -204,7 +205,7 @@ func _build_material() -> void:
 	nt.noise = fn; nt.seamless = true; nt.width = 512; nt.height = 512
 	material.set_shader_parameter("macro_noise", nt)
 
-const TEX_RES := 1024
+var TEX_RES := 1024
 func _prep(tex: Texture2D, fmt: int) -> Image:
 	var img: Image
 	if tex == null:
